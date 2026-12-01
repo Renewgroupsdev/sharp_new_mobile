@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { NavigationService } from '../../../navigation/navigationRef';
+import { openNotificationTarget } from '../../../navigation/notificationNavigation';
 import { AppNotification, isSameDay } from '../model/notification.types';
 import { NotificationStore, useNotificationState } from '../model/notificationStore';
 
@@ -54,7 +55,11 @@ export const useNotificationsViewModel = () => {
     setFilter,
     onRefresh,
     onRetry: NotificationStore.load,
-    onPressItem: (n: AppNotification) => NotificationStore.markRead(n.id),
+    // Tap = mark as read, then open the screen the notification points to (if any)
+    onPressItem: (n: AppNotification) => {
+      NotificationStore.markRead(n.id);
+      openNotificationTarget(n.target);
+    },
     onMarkAllRead: NotificationStore.markAllRead,
     onBack: NavigationService.goBack,
   };

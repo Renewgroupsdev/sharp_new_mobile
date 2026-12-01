@@ -5,8 +5,30 @@ export type NotificationKind =
   | 'attendance'
   | 'certificate'
   | 'community'
+  | 'chat'
+  | 'gallery'
   | 'security'
   | 'system';
+
+/**
+ * Where tapping a notification goes. Plain data (strings only), so the server can send it
+ * in a notification or push payload, e.g. { "screen": "chatRoom", "conversationId": "c2" }.
+ * Opened by openNotificationTarget() in navigation/notificationNavigation.ts.
+ * No target = the notification only gets marked as read.
+ */
+export type NotificationTarget =
+  | { screen: 'users' }
+  | { screen: 'institutes' }
+  | { screen: 'batches' }
+  | { screen: 'gallery' }
+  | { screen: 'galleryEvent'; eventId: string }
+  | { screen: 'chat' }
+  | { screen: 'chatRoom'; conversationId: string; messageId?: string }
+  | { screen: 'pinned'; conversationId?: string }
+  | { screen: 'community' }
+  | { screen: 'notifications' }
+  /** A side-menu section that has no screen of its own yet (shows "Coming soon") */
+  | { screen: 'module'; key: string };
 
 export interface AppNotification {
   id: string;
@@ -16,6 +38,8 @@ export interface AppNotification {
   /** ISO date-time */
   createdAt: string;
   read: boolean;
+  /** Screen to open when the notification is tapped */
+  target?: NotificationTarget;
 }
 
 /** "Just now", "15 min ago", "3 h ago", "Yesterday", "12 Nov" */

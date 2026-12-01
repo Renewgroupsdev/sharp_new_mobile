@@ -39,6 +39,14 @@ export const useAdminDashboardViewModel = () => {
     // Built modules get their own screen; the rest show the "Coming soon" page
     if (key === 'users') {
       NavigationService.navigate(Routes.UserManagement);
+    } else if (key === 'colleges') {
+      NavigationService.navigate(Routes.InstituteManagement);
+    } else if (key === 'batches') {
+      NavigationService.navigate(Routes.BatchManagement);
+    } else if (key === 'community') {
+      NavigationService.navigate(Routes.CommunityGroups);
+    } else if (key === 'gallery') {
+      NavigationService.navigate(Routes.Gallery);
     } else {
       NavigationService.navigate(Routes.Module, { key });
     }

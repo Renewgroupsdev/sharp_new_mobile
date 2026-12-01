@@ -14,6 +14,16 @@ import LoginScreen from '../features/login/view/LoginScreen';
 import ModuleScreen from '../features/admin/view/ModuleScreen';
 import { NotificationStore } from '../features/notifications/model/notificationStore';
 import NotificationsScreen from '../features/notifications/view/NotificationsScreen';
+import BatchManagementScreen from '../features/batches/view/BatchManagementScreen';
+import { ChatStore } from '../features/chat/model/chatStore';
+import ChatListScreen from '../features/chat/view/ChatListScreen';
+import ChatRoomScreen from '../features/chat/view/ChatRoomScreen';
+import CommunityGroupsScreen from '../features/chat/view/CommunityGroupsScreen';
+import PinnedMessagesScreen from '../features/chat/view/PinnedMessagesScreen';
+import { GalleryStore } from '../features/gallery/model/galleryStore';
+import EventGalleryScreen from '../features/gallery/view/EventGalleryScreen';
+import GalleryScreen from '../features/gallery/view/GalleryScreen';
+import InstituteManagementScreen from '../features/institutes/view/InstituteManagementScreen';
 import UserManagementScreen from '../features/users/view/UserManagementScreen';
 import MainTabNavigator from './MainTabNavigator';
 import { NavConfigService } from './dynamic/navConfigStore';
@@ -65,6 +75,8 @@ const AppNavigator = () => {
       SessionStorage.clearSession();
       NavConfigService.reset();
       NotificationStore.reset();
+      GalleryStore.reset();
+      ChatStore.reset();
       NavigationService.reset(Routes.Login);
     });
     return () => setUnauthorizedHandler(null);
@@ -89,6 +101,34 @@ const AppNavigator = () => {
         <Stack.Screen
           name={Routes.UserManagement}
           component={UserManagementScreen}
+          options={pushedScreen}
+        />
+        <Stack.Screen
+          name={Routes.InstituteManagement}
+          component={InstituteManagementScreen}
+          options={pushedScreen}
+        />
+        <Stack.Screen
+          name={Routes.BatchManagement}
+          component={BatchManagementScreen}
+          options={pushedScreen}
+        />
+        <Stack.Screen name={Routes.Gallery} component={GalleryScreen} options={pushedScreen} />
+        <Stack.Screen
+          name={Routes.GalleryEvent}
+          component={EventGalleryScreen}
+          options={pushedScreen}
+        />
+        <Stack.Screen name={Routes.Chat} component={ChatListScreen} options={pushedScreen} />
+        <Stack.Screen name={Routes.ChatRoom} component={ChatRoomScreen} options={pushedScreen} />
+        <Stack.Screen
+          name={Routes.PinnedMessages}
+          component={PinnedMessagesScreen}
+          options={pushedScreen}
+        />
+        <Stack.Screen
+          name={Routes.CommunityGroups}
+          component={CommunityGroupsScreen}
           options={pushedScreen}
         />
       </Stack.Navigator>

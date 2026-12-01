@@ -1,5 +1,6 @@
 import { ComponentType } from 'react';
 
+import { GalleryIcon, LayersIcon } from '../../../shared/icons/ActionIcons';
 import { IconProps } from '../../../shared/icons/HeaderIcons';
 import {
   AttendanceIcon,
@@ -7,20 +8,19 @@ import {
   CommunityIcon,
   CourseIcon,
   InstituteIcon,
-  LogsIcon,
-  ShieldIcon,
   UsersIcon,
 } from '../../../shared/icons/MenuIcons';
 
 export type AdminMenuKey =
   | 'users'
   | 'institutes'
+  | 'colleges'
+  | 'batches'
   | 'courses'
   | 'attendance'
   | 'certificates'
   | 'community'
-  | 'roles'
-  | 'logs';
+  | 'gallery';
 
 export interface AdminMenuItem {
   key: AdminMenuKey;
@@ -28,6 +28,8 @@ export interface AdminMenuItem {
   /** One line shown on the module page */
   description: string;
   Icon: ComponentType<IconProps>;
+  /** Sub-items: the entry becomes an expandable group (it opens nothing itself) */
+  children?: AdminMenuItem[];
 }
 
 /** Side menu entries, in display order. Add / reorder here. */
@@ -43,6 +45,20 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     title: 'Institute Management',
     description: 'Manage institutes, branches and their details.',
     Icon: InstituteIcon,
+    children: [
+      {
+        key: 'colleges',
+        title: 'College / Institute',
+        description: 'Colleges and institutes on the programme, with contacts and student counts.',
+        Icon: InstituteIcon,
+      },
+      {
+        key: 'batches',
+        title: 'Batches',
+        description: 'Create batches and assign them to institutes.',
+        Icon: LayersIcon,
+      },
+    ],
   },
   {
     key: 'courses',
@@ -69,17 +85,23 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     Icon: CommunityIcon,
   },
   {
-    key: 'roles',
-    title: 'Role & Permission',
-    description: 'Define roles and what each one can access.',
-    Icon: ShieldIcon,
-  },
-  {
-    key: 'logs',
-    title: 'Log Management',
-    description: 'Review activity and system logs.',
-    Icon: LogsIcon,
+    key: 'gallery',
+    title: 'Gallery',
+    description: 'Photos and videos from SHARP events.',
+    Icon: GalleryIcon,
   },
 ];
 
-export const findAdminMenuItem = (key: string) => ADMIN_MENU.find(m => m.key === key);
+/** Finds a top-level entry or a sub-item */
+export const findAdminMenuItem = (key: string): AdminMenuItem | undefined => {
+  for (const item of ADMIN_MENU) {
+    if (item.key === key) {
+      return item;
+    }
+    const child = item.children?.find(c => c.key === key);
+    if (child) {
+      return child;
+    }
+  }
+  return undefined;
+};

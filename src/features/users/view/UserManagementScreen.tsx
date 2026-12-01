@@ -11,6 +11,8 @@ import {
   View,
 } from 'react-native';
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { colors } from '../../../core/theme/colors';
 import { ScreenHeader, SelectSheet, StateView } from '../../../shared/components';
 import {
@@ -55,6 +57,8 @@ const FilterButton = ({
 
 const UserManagementScreen = () => {
   const vm = useUserManagementViewModel();
+  // Keep the content above the system navigation bar (3-button / gesture bar)
+  const insets = useSafeAreaInsets();
 
   const addButton = (
     <Pressable
@@ -119,7 +123,7 @@ const UserManagementScreen = () => {
   );
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
       <StatusBar barStyle="dark-content" />
       <ScreenHeader title="User Management" onBack={vm.onBack} right={addButton} />
 

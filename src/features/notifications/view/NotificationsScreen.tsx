@@ -9,13 +9,17 @@ import {
   View,
 } from 'react-native';
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { colors } from '../../../core/theme/colors';
 import { ScreenHeader, StateView } from '../../../shared/components';
+import { GalleryIcon } from '../../../shared/icons/ActionIcons';
 import { BellIcon, IconProps } from '../../../shared/icons/HeaderIcons';
 import {
   AttendanceIcon,
   CertificateIcon,
   CheckAllIcon,
+  ChevronRightIcon,
   CommunityIcon,
   CourseIcon,
   InfoIcon,
@@ -30,7 +34,9 @@ const KIND_ICON: Record<NotificationKind, ComponentType<IconProps>> = {
   course: CourseIcon,
   attendance: AttendanceIcon,
   certificate: CertificateIcon,
-  community: CommunityIcon,
+  community: UsersIcon,
+  chat: CommunityIcon,
+  gallery: GalleryIcon,
   security: ShieldIcon,
   system: InfoIcon,
 };
@@ -45,6 +51,7 @@ const NotificationCard = memo(
         onPress={() => onPress(item)}
         accessibilityRole="button"
         accessibilityLabel={`${unread ? 'Unread. ' : ''}${item.title}. ${item.message}`}
+        accessibilityHint={item.target ? 'Opens the related screen' : undefined}
         style={({ pressed }) => [styles.card, unread && styles.cardUnread, pressed && styles.pressed]}
       >
         <View style={[styles.iconTile, unread && styles.iconTileUnread]}>
@@ -63,6 +70,13 @@ const NotificationCard = memo(
           </Text>
           <Text style={styles.cardTime}>{timeAgo(item.createdAt)}</Text>
         </View>
+
+        {/* Arrow: this notification opens a screen */}
+        {item.target ? (
+          <View style={styles.go}>
+            <ChevronRightIcon color={colors.textMuted} size={18} />
+          </View>
+        ) : null}
       </Pressable>
     );
   },
@@ -124,6 +138,8 @@ const EmptyState = ({ filter }: { filter: NotificationFilter }) => (
 
 const NotificationsScreen = () => {
   const vm = useNotificationsViewModel();
+  // Keep the content above the system navigation bar (3-button / gesture bar)
+  const insets = useSafeAreaInsets();
 
   const markAll =
     vm.unreadCount > 0 ? (
@@ -139,7 +155,7 @@ const NotificationsScreen = () => {
     ) : null;
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
       <StatusBar barStyle="dark-content" />
       <ScreenHeader title="Notifications" onBack={vm.onBack} right={markAll} />
 
@@ -249,6 +265,7 @@ const styles = StyleSheet.create({
   },
   iconTileUnread: { backgroundColor: colors.primary },
   cardBody: { flex: 1 },
+  go: { justifyContent: 'center' },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   cardTitle: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.text },
   cardTitleUnread: { fontWeight: '800' },

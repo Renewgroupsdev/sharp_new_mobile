@@ -5,9 +5,15 @@ import { colors } from '../../../../core/theme/colors';
 import { AppButton, BottomSheet } from '../../../../shared/components';
 import { AtIcon, BadgeIcon, ClockIcon, LayersIcon } from '../../../../shared/icons/ActionIcons';
 import { IconProps } from '../../../../shared/icons/HeaderIcons';
-import { InstituteIcon, MailIcon, PhoneIcon } from '../../../../shared/icons/MenuIcons';
+import {
+  CommunityIcon,
+  CourseIcon,
+  InstituteIcon,
+  MailIcon,
+  PhoneIcon,
+} from '../../../../shared/icons/MenuIcons';
 import { formatSignIn, ManagedUser, roleLabel } from '../../model/user.types';
-import { instituteName } from '../../service/userService';
+import { instituteName, specialistLabel } from '../../service/userService';
 import { Avatar, StatusPill } from './UserCard';
 
 interface Props {
@@ -65,7 +71,24 @@ const UserDetailsSheet = ({ user, onClose, onEdit }: Props) => (
           <Row Icon={InstituteIcon} label="Institute" value={instituteName(user.instituteId)} />
           <Row Icon={LayersIcon} label="Batch" value={user.batch} />
           <Row Icon={ClockIcon} label="Last sign-in" value={formatSignIn(user.lastSignIn)} />
+          {user.specialists.length > 0 ? (
+            <Row
+              Icon={CourseIcon}
+              label="Specialist"
+              value={user.specialists.map(specialistLabel).join(', ')}
+            />
+          ) : null}
+          {user.shortDescription ? (
+            <Row Icon={CommunityIcon} label="Short description" value={user.shortDescription} />
+          ) : null}
         </View>
+
+        {user.biography ? (
+          <View style={styles.bio}>
+            <Text style={styles.bioLabel}>BIOGRAPHY</Text>
+            <Text style={styles.bioText}>{user.biography}</Text>
+          </View>
+        ) : null}
       </ScrollView>
     ) : null}
   </BottomSheet>
@@ -91,6 +114,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 4,
   },
+  bio: { marginTop: 12, backgroundColor: colors.background, borderRadius: 18, padding: 14 },
+  bioLabel: { fontSize: 11, fontWeight: '800', letterSpacing: 0.6, color: colors.textMuted },
+  bioText: { marginTop: 6, fontSize: 14.5, lineHeight: 21, color: colors.text },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   iconTile: {
     width: 38,

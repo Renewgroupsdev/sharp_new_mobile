@@ -5,15 +5,22 @@ import { toApiError } from '../../../core/api';
 import {
   ALL_BATCHES,
   generatePassword,
+  hasProfile,
   ManagedUser,
   ROLES,
   UserFormErrors,
   UserFormValues,
 } from '../model/user.types';
 import { hasErrors, validateUserForm } from '../model/userValidation';
-import { BATCHES, INSTITUTES, UserService } from '../service/userService';
+import {
+  BATCHES,
+  INSTITUTES,
+  SPECIALISTS,
+  specialistLabel,
+  UserService,
+} from '../service/userService';
 
-export type FormPicker = 'role' | 'institute' | 'batch' | null;
+export type FormPicker = 'role' | 'institute' | 'batch' | 'specialists' | null;
 
 const EMPTY: UserFormValues = {
   role: '',
@@ -24,6 +31,9 @@ const EMPTY: UserFormValues = {
   password: '',
   mobile: '',
   email: '',
+  specialists: [],
+  shortDescription: '',
+  biography: '',
 };
 
 const fromUser = (u: ManagedUser): UserFormValues => ({
@@ -35,6 +45,9 @@ const fromUser = (u: ManagedUser): UserFormValues => ({
   password: '',
   mobile: u.mobile,
   email: u.email,
+  specialists: u.specialists,
+  shortDescription: u.shortDescription,
+  biography: u.biography,
 });
 
 interface Args {
@@ -121,6 +134,11 @@ export const useUserFormViewModel = ({ mode, user, existing, onSaved }: Args) =>
     instituteOptions: [{ value: '', label: 'All institutes' }, ...INSTITUTES.map(i => ({ value: i.id, label: i.name }))],
     batchOptions: BATCHES.map(b => ({ value: b, label: b })),
     roleText: ROLES.find(r => r.value === values.role)?.label ?? '',
+
+    // Profile section: only for OB, Mentor, Member and Institution
+    showProfile: hasProfile(values.role),
+    specialistOptions: SPECIALISTS,
+    specialistText: values.specialists.map(specialistLabel).join(', '),
     instituteText: INSTITUTES.find(i => i.id === values.instituteId)?.name ?? 'All institutes',
   };
 };

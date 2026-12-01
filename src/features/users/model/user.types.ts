@@ -56,7 +56,16 @@ export interface ManagedUser {
   status: UserStatus;
   /** ISO date-time, null = never signed in */
   lastSignIn: string | null;
+  /** Profile (only for roles in PROFILE_ROLES; empty for the others) */
+  specialists: string[];
+  shortDescription: string;
+  biography: string;
 }
+
+/** Only these roles have a public profile (Specialist, Short description, Biography) */
+export const PROFILE_ROLES: UserRole[] = ['ob', 'mentor', 'member', 'institution'];
+
+export const hasProfile = (role: UserRole | '') => role !== '' && PROFILE_ROLES.includes(role);
 
 /** What the Add / Edit form edits */
 export interface UserFormValues {
@@ -69,6 +78,9 @@ export interface UserFormValues {
   password: string;
   mobile: string;
   email: string;
+  specialists: string[];
+  shortDescription: string;
+  biography: string;
 }
 
 export type UserFormErrors = Partial<Record<keyof UserFormValues, string>>;

@@ -2,6 +2,7 @@ import { ApiError } from '../../../core/api';
 import {
   ALL_BATCHES,
   generatePassword,
+  hasProfile,
   Institute,
   ManagedUser,
   UserFormValues,
@@ -45,9 +46,9 @@ type Seed = [string, string, UserRole, string | null, string, UserStatus, number
 const SEED: Seed[] = [
   ['Varun', 'varun.fc', 'institution', 'fcm', ALL_BATCHES, 'active', 3],
   ['Dinesh', 'dinesh', 'mentor', null, ALL_BATCHES, 'active', 46],
-  ['Lakshmi Priya', 'lakshmi.p', 'super_admin', null, ALL_BATCHES, 'active', 1],
+  ['Lakshmi Priya', 'lakshmi.p', 'super_admin', null, ALL_BATCHES, 'active', 0.05],
   ['Arun Kumar', 'arun.k', 'super_admin', null, ALL_BATCHES, 'active', 20],
-  ['Meena R', 'meena.r', 'admin', null, ALL_BATCHES, 'active', 5],
+  ['Meena R', 'meena.r', 'admin', null, ALL_BATCHES, 'active', 0.04],
   ['Suresh B', 'suresh.ob', 'ob', 'tgc', ALL_BATCHES, 'active', 30],
   ['Kavya S', 'kavya.ob', 'ob', 'ldc', ALL_BATCHES, 'invited', null],
   ['Ramesh T', 'ramesh.t', 'mentor', 'amc', 'SHARP Batch 06', 'active', 70],
@@ -87,10 +88,35 @@ let users: ManagedUser[] = SEED.map(([name, username, role, inst, batch, status,
     batch,
     status,
     lastSignIn: h === null ? null : hoursAgo(h),
+    specialists: [],
+    shortDescription: '',
+    biography: '',
   };
   nextId++;
   return user;
 });
+
+/** Specialist options for the profile (later: loaded from the API) */
+export const SPECIALISTS = [
+  { value: 'hair', label: 'Hair care' },
+  { value: 'skin', label: 'Skin care' },
+  { value: 'nutrition', label: 'Nutrition' },
+  { value: 'communication', label: 'Communication' },
+  { value: 'leadership', label: 'Leadership' },
+  { value: 'business', label: 'Business & entrepreneurship' },
+];
+
+export const specialistLabel = (id: string) => SPECIALISTS.find(s => s.value === id)?.label ?? id;
+
+/** Profile fields are kept only for roles that have a profile */
+const profileFrom = (v: UserFormValues) =>
+  hasProfile(v.role)
+    ? {
+        specialists: v.specialists,
+        shortDescription: v.shortDescription.trim(),
+        biography: v.biography.trim(),
+      }
+    : { specialists: [], shortDescription: '', biography: '' };
 
 /** Fake network delay that still respects cancel */
 const delay = <T>(value: () => T, signal?: AbortSignal, ms = 450) =>
@@ -144,6 +170,7 @@ export const UserService = {
         batch: values.batch || ALL_BATCHES,
         status: 'invited',
         lastSignIn: null,
+        ...profileFrom(values),
       };
       nextId++;
       users = [user, ...users];
@@ -165,6 +192,7 @@ export const UserService = {
         role: values.role as UserRole,
         instituteId: values.instituteId || null,
         batch: values.batch || ALL_BATCHES,
+        ...profileFrom(values),
       };
       users = users.map(u => (u.id === id ? updated : u));
       return updated;

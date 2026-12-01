@@ -1,6 +1,8 @@
 import { NavigationService } from '../../../navigation/navigationRef';
 import { Routes } from '../../../navigation/routes';
 import { AppAlert } from '../../../shared/alert';
+import { ChatStore } from '../../chat/model/chatStore';
+import { GalleryStore } from '../../gallery/model/galleryStore';
 import { NotificationStore } from '../../notifications/model/notificationStore';
 import { AuthService } from './authService';
 
@@ -13,6 +15,8 @@ export const confirmLogout = () =>
       style: 'destructive',
       onPress: () => {
         NotificationStore.reset();
+        GalleryStore.reset();
+        ChatStore.reset();
         AuthService.logout().finally(() => NavigationService.reset(Routes.Login));
       },
     },

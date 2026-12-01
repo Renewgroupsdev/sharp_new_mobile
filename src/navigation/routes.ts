@@ -11,6 +11,18 @@ export const Routes = {
   Module: 'Module',
   Notifications: 'Notifications',
   UserManagement: 'UserManagement',
+  InstituteManagement: 'InstituteManagement',
+  BatchManagement: 'BatchManagement',
+  Gallery: 'Gallery',
+  /** All photos / videos of one event (params: { eventId }) */
+  GalleryEvent: 'GalleryEvent',
+  Chat: 'Chat',
+  /** One conversation (params: { conversationId }) */
+  ChatRoom: 'ChatRoom',
+  /** Pinned messages: one chat (params: { conversationId }) or all chats (no params) */
+  PinnedMessages: 'PinnedMessages',
+  /** Admin screen to manage chat groups and announcement groups */
+  CommunityGroups: 'CommunityGroups',
 } as const;
 
 export type RouteName = (typeof Routes)[keyof typeof Routes];

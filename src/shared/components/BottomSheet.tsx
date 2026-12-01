@@ -3,6 +3,7 @@ import {
   Animated,
   Dimensions,
   Easing,
+  Keyboard,
   Modal,
   Pressable,
   StyleSheet,
@@ -30,6 +31,17 @@ const BottomSheet = ({ visible, title, onClose, children, footer }: Props) => {
   const insets = useSafeAreaInsets();
   const progress = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
+  // Lift the sheet above the keyboard (Android is edge-to-edge, so it does not resize for us)
+  const [keyboard, setKeyboard] = useState(0);
+
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', e => setKeyboard(e.endCoordinates.height));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   useEffect(() => {
     if (visible) {
@@ -49,6 +61,7 @@ const BottomSheet = ({ visible, title, onClose, children, footer }: Props) => {
     }
   }, [visible, progress]);
 
+  const bottomPadding = keyboard > 0 ? 12 : insets.bottom + 12;
   const translateY = progress.interpolate({ inputRange: [0, 1], outputRange: [MAX_HEIGHT, 0] });
 
   return (
@@ -58,7 +71,14 @@ const BottomSheet = ({ visible, title, onClose, children, footer }: Props) => {
       </Animated.View>
 
       <Animated.View
-        style={[styles.sheet, { paddingBottom: insets.bottom + 12, transform: [{ translateY }] }]}
+        style={[
+          styles.sheet,
+          {
+            bottom: keyboard,
+            paddingBottom: bottomPadding,
+            transform: [{ translateY }],
+          },
+        ]}
         accessibilityViewIsModal
       >
         <View style={styles.handle} />

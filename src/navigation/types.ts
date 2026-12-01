@@ -14,6 +14,15 @@ export type RootStackParamList = {
   [Routes.Module]: { key: string };
   [Routes.Notifications]: undefined;
   [Routes.UserManagement]: undefined;
+  [Routes.InstituteManagement]: undefined;
+  [Routes.BatchManagement]: undefined;
+  [Routes.Gallery]: undefined;
+  [Routes.GalleryEvent]: { eventId: string };
+  [Routes.Chat]: undefined;
+  /** focusMessageId: scroll to that message and highlight it when the chat opens */
+  [Routes.ChatRoom]: { conversationId: string; focusMessageId?: string };
+  [Routes.PinnedMessages]: { conversationId?: string } | undefined;
+  [Routes.CommunityGroups]: undefined;
 };
 
 /** Stack screen props: ({ navigation }: ScreenProps<'Splash'>) */

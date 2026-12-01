@@ -17,7 +17,10 @@ import { AppButton, AppTextField, PickerField, SelectSheet } from '../../../../s
 import { AtIcon, BadgeIcon, CloseIcon, KeyIcon, LayersIcon } from '../../../../shared/icons/ActionIcons';
 import { IconProps } from '../../../../shared/icons/HeaderIcons';
 import {
+  CommunityIcon,
+  CourseIcon,
   InstituteIcon,
+  LogsIcon,
   MailIcon,
   PhoneIcon,
   ShieldIcon,
@@ -91,10 +94,8 @@ const UserFormModal = ({ mode, user, existing, onClose, onSaved }: Props) => {
           </View>
         </SafeAreaView>
 
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
+        {/* 'padding' on both platforms: Android is edge-to-edge and no longer resizes for the keyboard */}
+        <KeyboardAvoidingView style={styles.flex} behavior="padding">
           <ScrollView
             style={styles.flex}
             contentContainerStyle={styles.content}
@@ -209,6 +210,35 @@ const UserFormModal = ({ mode, user, existing, onClose, onSaved }: Props) => {
               />
             </Section>
 
+            {/* Only OB, Mentor, Member and Institution have a profile */}
+            {vm.showProfile ? (
+              <Section Icon={LogsIcon} title="Profile">
+                <PickerField
+                  label="Specialist"
+                  icon={CourseIcon}
+                  value={vm.specialistText}
+                  placeholder="Select specialist(s)"
+                  onPress={() => vm.openPicker('specialists')}
+                />
+                <AppTextField
+                  label="Short description"
+                  icon={CommunityIcon}
+                  placeholder="One line about them"
+                  value={v.shortDescription}
+                  onChangeText={t => vm.set('shortDescription', t)}
+                  maxLength={120}
+                />
+                <AppTextField
+                  label="Biography"
+                  placeholder="A few lines about their background and experience…"
+                  value={v.biography}
+                  onChangeText={t => vm.set('biography', t)}
+                  multiline
+                  maxLength={1000}
+                />
+              </Section>
+            ) : null}
+
             {vm.saveError ? (
               <View style={styles.errorBox}>
                 <Text style={styles.errorText}>{vm.saveError}</Text>
@@ -243,6 +273,15 @@ const UserFormModal = ({ mode, user, existing, onClose, onSaved }: Props) => {
           options={vm.instituteOptions}
           value={v.instituteId}
           onChange={val => vm.set('instituteId', val)}
+          onClose={vm.closePicker}
+        />
+        <SelectSheet
+          multi
+          visible={vm.picker === 'specialists'}
+          title="Select specialists"
+          options={vm.specialistOptions}
+          value={v.specialists}
+          onChange={ids => vm.set('specialists', ids)}
           onClose={vm.closePicker}
         />
         <SelectSheet

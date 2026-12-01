@@ -1,6 +1,8 @@
 import React from 'react';
 import { StatusBar, StyleSheet, Text, View } from 'react-native';
 
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
 import { colors } from '../../../core/theme/colors';
 import { ScreenProps } from '../../../navigation/types';
 import { Routes } from '../../../navigation/routes';
@@ -12,11 +14,13 @@ import { findAdminMenuItem } from '../model/adminMenu';
  * swap this for the real screen per menu key.
  */
 const ModuleScreen = ({ route, navigation }: ScreenProps<typeof Routes.Module>) => {
+  // Keep the content above the system navigation bar (3-button / gesture bar)
+  const insets = useSafeAreaInsets();
   const item = findAdminMenuItem(route.params.key);
   const title = item?.title ?? 'Module';
 
   return (
-    <View style={styles.screen}>
+    <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
       <StatusBar barStyle="dark-content" />
       <ScreenHeader title={title} onBack={navigation.goBack} />
 

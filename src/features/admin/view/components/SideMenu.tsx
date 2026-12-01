@@ -3,6 +3,7 @@ import {
   Animated,
   Dimensions,
   Easing,
+  LayoutAnimation,
   Modal,
   Pressable,
   ScrollView,
@@ -14,6 +15,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '../../../../core/theme/colors';
+import { ChevronDownIcon } from '../../../../shared/icons/ActionIcons';
 import { ChevronRightIcon, LogoutIcon } from '../../../../shared/icons/MenuIcons';
 import { ADMIN_MENU, AdminMenuKey } from '../../model/adminMenu';
 
@@ -40,6 +42,13 @@ const initialsOf = (name: string) =>
 const SideMenu = ({ visible, userName, roleLabel, onClose, onSelect, onLogout }: Props) => {
   const progress = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
+  // Which group (e.g. Institute Management) shows its sub-items
+  const [openGroup, setOpenGroup] = useState<AdminMenuKey | null>(null);
+
+  const toggleGroup = (key: AdminMenuKey) => {
+    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+    setOpenGroup(prev => (prev === key ? null : key));
+  };
 
   useEffect(() => {
     if (visible) {
@@ -85,22 +94,56 @@ const SideMenu = ({ visible, userName, roleLabel, onClose, onSelect, onLogout }:
 
         <ScrollView style={styles.fill} contentContainerStyle={styles.list}>
           <Text style={styles.sectionLabel}>MANAGEMENT</Text>
-          {ADMIN_MENU.map(item => (
-            <Pressable
-              key={item.key}
-              onPress={() => onSelect(item.key)}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.item, pressed && styles.itemPressed]}
-            >
-              <View style={styles.iconTile}>
-                <item.Icon color={colors.primary} size={20} />
+          {ADMIN_MENU.map(item => {
+            const isGroup = !!item.children?.length;
+            const open = openGroup === item.key;
+            return (
+              <View key={item.key}>
+                <Pressable
+                  onPress={() => (isGroup ? toggleGroup(item.key) : onSelect(item.key))}
+                  accessibilityRole="button"
+                  accessibilityState={isGroup ? { expanded: open } : undefined}
+                  style={({ pressed }) => [
+                    styles.item,
+                    open && styles.itemOpen,
+                    pressed && styles.itemPressed,
+                  ]}
+                >
+                  <View style={[styles.iconTile, open && styles.iconTileOpen]}>
+                    <item.Icon color={open ? colors.onPrimary : colors.primary} size={20} />
+                  </View>
+                  <Text style={styles.itemLabel} numberOfLines={1}>
+                    {item.title}
+                  </Text>
+                  {isGroup ? (
+                    <View style={open ? styles.chevronOpen : undefined}>
+                      <ChevronDownIcon color={open ? colors.primary : colors.textMuted} size={18} />
+                    </View>
+                  ) : (
+                    <ChevronRightIcon color={colors.textMuted} size={18} />
+                  )}
+                </Pressable>
+
+                {isGroup && open ? (
+                  <View style={styles.children}>
+                    {item.children!.map(child => (
+                      <Pressable
+                        key={child.key}
+                        onPress={() => onSelect(child.key)}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [styles.child, pressed && styles.itemPressed]}
+                      >
+                        <child.Icon color={colors.primary} size={18} />
+                        <Text style={styles.childLabel} numberOfLines={1}>
+                          {child.title}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                ) : null}
               </View>
-              <Text style={styles.itemLabel} numberOfLines={1}>
-                {item.title}
-              </Text>
-              <ChevronRightIcon color={colors.textMuted} size={18} />
-            </Pressable>
-          ))}
+            );
+          })}
         </ScrollView>
 
         <SafeAreaView edges={['bottom']} style={styles.footer}>
@@ -197,6 +240,27 @@ const styles = StyleSheet.create({
     borderRadius: 14,
   },
   itemPressed: { backgroundColor: colors.primarySoft },
+  itemOpen: { backgroundColor: colors.primarySoft },
+  iconTileOpen: { backgroundColor: colors.primary },
+  chevronOpen: { transform: [{ rotate: '180deg' }] },
+  // Sub-items: indented under the group icon with a thin guide line
+  children: {
+    marginLeft: 29,
+    paddingLeft: 14,
+    marginTop: 2,
+    marginBottom: 4,
+    borderLeftWidth: 1.5,
+    borderLeftColor: colors.border,
+  },
+  child: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minHeight: 46,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+  },
+  childLabel: { flex: 1, fontSize: 14.5, fontWeight: '600', color: colors.text },
   iconTile: {
     width: 38,
     height: 38,

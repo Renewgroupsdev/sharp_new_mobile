@@ -3,6 +3,7 @@ import { RefreshControl, ScrollView, StatusBar, StyleSheet, Text, View } from 'r
 
 import { colors, spacing } from '../../../core/theme/colors';
 import { StateView } from '../../../shared/components';
+import ChatFab from '../../chat/view/components/ChatFab';
 import { useAdminDashboardViewModel } from '../viewmodel/useAdminDashboardViewModel';
 import DashboardHeader from './components/DashboardHeader';
 import SectionCard, { ListRow } from './components/SectionCard';
@@ -89,13 +90,17 @@ const AdminDashboardScreen = () => {
           ) : null}
         </ScrollView>
       )}
+
+      {/* Floating chat button: last, so it sits on top of the scrolling content */}
+      <ChatFab />
     </View>
   );
 };
 
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xl * 2 },
+  // Extra bottom space so the floating chat button never covers the last card
+  content: { padding: spacing.lg, gap: spacing.lg, paddingBottom: 110 },
   sectionLabel: { fontSize: 16, fontWeight: '700', color: colors.text },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md },
 });

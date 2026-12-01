@@ -75,11 +75,17 @@ const AppTextField = ({
       {label}
       {required ? <Text style={styles.required}> *</Text> : null}
     </Text>
-    <View style={[styles.inputRow, error ? styles.inputRowError : null]}>
+    <View
+      style={[
+        styles.inputRow,
+        rest.multiline ? styles.inputRowMulti : null,
+        error ? styles.inputRowError : null,
+      ]}
+    >
       {Icon ? <Icon color={colors.textSecondary} size={18} /> : null}
       <TextInput
         ref={ref}
-        style={styles.input}
+        style={[styles.input, rest.multiline ? styles.inputMulti : null]}
         placeholderTextColor={colors.textMuted}
         secureTextEntry={secureTextEntry}
         autoCapitalize="none"
@@ -110,6 +116,9 @@ const styles = StyleSheet.create({
     paddingLeft: 14,
     paddingRight: 8,
   },
+  // Multi-line text area: grows taller, text starts at the top
+  inputRowMulti: { height: undefined, minHeight: 130, alignItems: 'flex-start', paddingVertical: 14 },
+  inputMulti: { minHeight: 100, textAlignVertical: 'top' },
   inputRowError: { borderColor: colors.error },
   input: { flex: 1, fontSize: 15, color: colors.text, paddingVertical: 0 },
   toggle: {

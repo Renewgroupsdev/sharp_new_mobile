@@ -11,8 +11,28 @@ const minutesAgo = (m: number) => new Date(Date.now() - m * 60000).toISOString()
 
 const mockList = (): AppNotification[] => [
   {
+    id: 'n8',
+    kind: 'chat',
+    title: 'New message in Mentor group',
+    message: 'Dinesh: Weekly mentor sync is at 4 PM.',
+    createdAt: minutesAgo(2),
+    read: false,
+    // Opens that chat and scrolls to the message (c2 / its pinned message are sample data)
+    target: { screen: 'chatRoom', conversationId: 'c2' },
+  },
+  {
+    id: 'n9',
+    kind: 'gallery',
+    title: 'Photos added to Skills Fair',
+    message: '7 photos and videos were uploaded to the Skills Fair gallery.',
+    createdAt: minutesAgo(30),
+    read: false,
+    target: { screen: 'gallery' },
+  },
+  {
     id: 'n1',
     kind: 'user',
+    target: { screen: 'users' },
     title: 'New user registered',
     message: 'Priya K joined the Chennai institute and is waiting for approval.',
     createdAt: minutesAgo(5),
@@ -21,6 +41,7 @@ const mockList = (): AppNotification[] => [
   {
     id: 'n2',
     kind: 'attendance',
+    target: { screen: 'module', key: 'attendance' },
     title: 'Attendance report ready',
     message: "Today's attendance summary for all institutes is available.",
     createdAt: minutesAgo(48),
@@ -29,6 +50,7 @@ const mockList = (): AppNotification[] => [
   {
     id: 'n3',
     kind: 'certificate',
+    target: { screen: 'module', key: 'certificates' },
     title: '12 certificates issued',
     message: 'Batch B-24 certificates were generated for Advanced Hair Care.',
     createdAt: minutesAgo(190),
@@ -37,6 +59,7 @@ const mockList = (): AppNotification[] => [
   {
     id: 'n4',
     kind: 'course',
+    target: { screen: 'module', key: 'courses' },
     title: 'Course updated',
     message: 'Skin Care Fundamentals has 2 new lessons.',
     createdAt: minutesAgo(60 * 26),
@@ -53,6 +76,7 @@ const mockList = (): AppNotification[] => [
   {
     id: 'n6',
     kind: 'community',
+    target: { screen: 'community' },
     title: 'New community post',
     message: 'Arun M shared "Tips for first-week trainees" in Sharp Community.',
     createdAt: minutesAgo(60 * 72),
