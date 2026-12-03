@@ -15,6 +15,10 @@ import ModuleScreen from '../features/admin/view/ModuleScreen';
 import { NotificationStore } from '../features/notifications/model/notificationStore';
 import NotificationsScreen from '../features/notifications/view/NotificationsScreen';
 import AttendanceScreen from '../features/attendance/view/AttendanceScreen';
+import SubmissionScreen from '../features/submissions/view/SubmissionScreen';
+import QuizScreen from '../features/quiz/view/QuizScreen';
+import AssessmentScreen from '../features/assessments/view/AssessmentScreen';
+import AssignmentScreen from '../features/assignments/view/AssignmentScreen';
 import CourseManagementScreen from '../features/courses/view/CourseManagementScreen';
 import CertificateScreen from '../features/certificates/view/CertificateScreen';
 import BatchManagementScreen from '../features/batches/view/BatchManagementScreen';
@@ -125,6 +129,18 @@ const AppNavigator = () => {
         <Stack.Screen
           name={Routes.Attendance}
           component={AttendanceScreen}
+          options={pushedScreen}
+        />
+        <Stack.Screen name={Routes.Quizzes} component={QuizScreen} options={pushedScreen} />
+        <Stack.Screen name={Routes.Submissions} component={SubmissionScreen} options={pushedScreen} />
+        <Stack.Screen
+          name={Routes.Assessments}
+          component={AssessmentScreen}
+          options={pushedScreen}
+        />
+        <Stack.Screen
+          name={Routes.Assignments}
+          component={AssignmentScreen}
           options={pushedScreen}
         />
         <Stack.Screen

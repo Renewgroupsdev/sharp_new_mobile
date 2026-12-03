@@ -31,6 +31,7 @@ export const useCourseManagementViewModel = () => {
   const [sheet, setSheet] = useState<CourseSheet>(null);
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [studentsOfId, setStudentsOfId] = useState<string | null>(null);
 
   useEffect(() => {
     loadCourses();
@@ -180,5 +181,9 @@ export const useCourseManagementViewModel = () => {
     closeView: () => setViewingId(null),
     onApprove,
     onDelete,
+
+    studentsOf: items.find(c => c.id === studentsOfId) ?? null,
+    onStudents: (c: Course) => setStudentsOfId(c.id),
+    closeStudents: () => setStudentsOfId(null),
   };
 };

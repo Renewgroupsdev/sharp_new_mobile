@@ -20,6 +20,10 @@ export type RootStackParamList = {
   [Routes.Attendance]: undefined;
   [Routes.Certificates]: undefined;
   [Routes.CourseManagement]: undefined;
+  [Routes.Assignments]: undefined;
+  [Routes.Assessments]: undefined;
+  [Routes.Quizzes]: undefined;
+  [Routes.Submissions]: undefined;
   [Routes.Gallery]: undefined;
   [Routes.GalleryEvent]: { eventId: string };
   [Routes.Chat]: undefined;

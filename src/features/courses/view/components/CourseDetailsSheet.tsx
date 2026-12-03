@@ -26,14 +26,25 @@ interface Props {
   course: Course | null;
   onClose: () => void;
   onApprove: (c: Course) => void;
+  onStudents: (c: Course) => void;
 }
 
-const Stat = ({ Icon, value, label }: { Icon: ComponentType<IconProps>; value: string; label: string }) => (
-  <View style={styles.stat}>
+const Stat = ({
+  Icon,
+  value,
+  label,
+  onPress,
+}: {
+  Icon: ComponentType<IconProps>;
+  value: string;
+  label: string;
+  onPress?: () => void;
+}) => (
+  <Pressable disabled={!onPress} onPress={onPress} accessibilityRole={onPress ? 'button' : undefined} style={styles.stat}>
     <Icon color={colors.primary} size={18} />
     <Text style={styles.statValue}>{value}</Text>
-    <Text style={styles.statLabel}>{label}</Text>
-  </View>
+    <Text style={[styles.statLabel, onPress && styles.statLink]}>{label}{onPress ? ' ›' : ''}</Text>
+  </Pressable>
 );
 
 const Field = ({ label, value }: { label: string; value: string }) => (
@@ -87,7 +98,7 @@ const ChapterBlock = ({ chapter, index }: { chapter: Course['chapters'][number];
 };
 
 /** Read-only details of one course. Draft courses also get an Approve button. */
-const CourseDetailsSheet = ({ course: c, onClose, onApprove }: Props) => (
+const CourseDetailsSheet = ({ course: c, onClose, onApprove, onStudents }: Props) => (
   <BottomSheet
     visible={!!c}
     title="Course details"
@@ -124,7 +135,7 @@ const CourseDetailsSheet = ({ course: c, onClose, onApprove }: Props) => (
         </View>
 
         <View style={styles.stats}>
-          <Stat Icon={UsersIcon} value={String(c.students)} label="Students" />
+          <Stat Icon={UsersIcon} value={String(c.students)} label="Students" onPress={() => onStudents(c)} />
           <Stat Icon={LayersIcon} value={String(c.chapters.length)} label="Modules" />
           <Stat Icon={PlayIcon} value={String(lessonCount(c))} label="Topics" />
           <Stat Icon={ClockIcon} value={`${c.durationHours}h`} label="Duration" />
@@ -207,6 +218,7 @@ const styles = StyleSheet.create({
   },
   statValue: { fontSize: 18, fontWeight: '800', color: colors.text },
   statLabel: { fontSize: 11.5, color: colors.textSecondary },
+  statLink: { color: colors.primary, fontWeight: '700' },
 
   card: {
     backgroundColor: colors.surface,

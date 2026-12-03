@@ -72,10 +72,11 @@ interface Props {
   onView: (c: Course) => void;
   onApprove: (c: Course) => void;
   onDelete: (c: Course) => void;
+  onStudents: (c: Course) => void;
 }
 
 /** One course. Draft: View, Approve, Delete. Others: View, Delete. */
-const CourseCard = ({ course: c, busy, onView, onApprove, onDelete }: Props) => (
+const CourseCard = ({ course: c, busy, onView, onApprove, onDelete, onStudents }: Props) => (
   <View style={styles.card}>
     <Pressable onPress={() => onView(c)} accessibilityRole="button" style={styles.top}>
       <Cover course={c} />
@@ -98,7 +99,16 @@ const CourseCard = ({ course: c, busy, onView, onApprove, onDelete }: Props) => 
       <Chip text={`${c.delivery} · ${c.level}`} />
       <Chip text={`${c.durationHours} h`} />
       <Chip text={`${c.chapters.length} ch · ${lessonCount(c)} lessons`} />
-      <Chip text={`${c.students} student${c.students === 1 ? '' : 's'}`} />
+      <Pressable
+        onPress={() => onStudents(c)}
+        accessibilityRole="button"
+        accessibilityLabel={`${c.students} students, show list`}
+        style={({ pressed }) => [styles.chip, styles.chipLink, pressed && styles.pressed]}
+      >
+        <Text style={[styles.chipText, styles.chipLinkText]}>
+          {c.students} student{c.students === 1 ? '' : 's'} ›
+        </Text>
+      </Pressable>
     </View>
 
     {busy ? (
@@ -140,6 +150,8 @@ const styles = StyleSheet.create({
   mentor: { fontSize: 13, color: colors.textSecondary },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   chip: { backgroundColor: colors.background, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  chipLink: { backgroundColor: colors.primarySoft },
+  chipLinkText: { color: colors.primary },
   chipText: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
   row: { flexDirection: 'row', gap: 8 },
   spinner: { height: 42 },

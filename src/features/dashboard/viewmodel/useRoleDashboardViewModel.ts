@@ -84,6 +84,18 @@ export const useRoleDashboardViewModel = () => {
         case 'course_list':
           NavigationService.navigate(Routes.CourseManagement);
           break;
+        case 'submissions':
+          NavigationService.navigate(Routes.Submissions);
+          break;
+        case 'quiz':
+          NavigationService.navigate(Routes.Quizzes);
+          break;
+        case 'assessments':
+          NavigationService.navigate(Routes.Assessments);
+          break;
+        case 'assignments':
+          NavigationService.navigate(Routes.Assignments);
+          break;
         case 'gallery':
           NavigationService.navigate(Routes.Gallery);
           break;

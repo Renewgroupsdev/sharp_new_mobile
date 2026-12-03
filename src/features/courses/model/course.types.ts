@@ -14,6 +14,17 @@ export interface Chapter {
   lessons: Lesson[];
 }
 
+export interface EnrolledStudent {
+  id: string;
+  name: string;
+  /** Student ID, e.g. SH2026/FCM/0412 */
+  code: string;
+  college: string;
+  batch: string;
+  /** Course progress percent */
+  progress: number;
+}
+
 export interface Course {
   id: string;
   /** e.g. CRS-006 */
@@ -29,7 +40,10 @@ export interface Course {
   durationHours: number;
   scope: 'Public' | 'Private';
   status: CourseStatus;
+  /** Number of enrolled students */
   students: number;
+  /** The enrolled students (for the student list) */
+  enrolled: EnrolledStudent[];
   about: string;
   learn: string[];
   requirements: string[];

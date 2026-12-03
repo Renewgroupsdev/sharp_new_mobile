@@ -22,6 +22,7 @@ import { Course, CourseCategory } from '../model/course.types';
 import { CourseTab, useCourseManagementViewModel } from '../viewmodel/useCourseManagementViewModel';
 import CourseCard, { Cover } from './components/CourseCard';
 import CourseDetailsSheet from './components/CourseDetailsSheet';
+import StudentsSheet from './components/StudentsSheet';
 
 const Filter = ({ label, active, icon, onPress }: { label: string; active: boolean; icon?: boolean; onPress: () => void }) => (
   <Pressable
@@ -194,6 +195,7 @@ const CourseManagementScreen = () => {
               onView={vm.onView}
               onApprove={vm.onApprove}
               onDelete={vm.onDelete}
+              onStudents={vm.onStudents}
             />
           )}
           {...listProps}
@@ -232,7 +234,13 @@ const CourseManagementScreen = () => {
         onChange={vm.setCategory}
         onClose={vm.closeSheet}
       />
-      <CourseDetailsSheet course={vm.viewing} onClose={vm.closeView} onApprove={vm.onApprove} />
+      <CourseDetailsSheet
+        course={vm.viewing}
+        onClose={vm.closeView}
+        onApprove={vm.onApprove}
+        onStudents={vm.onStudents}
+      />
+      <StudentsSheet course={vm.studentsOf} onClose={vm.closeStudents} />
     </View>
   );
 };

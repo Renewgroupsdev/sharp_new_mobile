@@ -1,6 +1,6 @@
 import { ApiError } from '../../../core/api';
 import { todayISO } from '../../../core/utils/dateUtils';
-import { Course, CourseCategory } from '../model/course.types';
+import { Course, CourseCategory, EnrolledStudent } from '../model/course.types';
 
 /**
  * true  = sample data kept in memory (no course API yet)
@@ -12,6 +12,21 @@ import { Course, CourseCategory } from '../model/course.types';
  *         and map the server's fields to the types. Screens and view models stay unchanged.
  */
 const USE_MOCK = true;
+
+const stu = (
+  id: string,
+  name: string,
+  code: string,
+  college: string,
+  batch: string,
+  progress: number,
+): EnrolledStudent => ({ id, name, code, college, batch, progress });
+
+const PRIYA = stu('s1', 'Priya R', 'SH2026/FCM/0412', 'Fatima College, Madurai', 'SHARP Batch 01', 50);
+const ARUN = stu('s2', 'Arun Kumar', 'SH2026/TCM/0405', 'Thiagarajar College', 'SHARP Batch 02', 80);
+const KEERTHANA = stu('s3', 'Keerthana V', 'SH2026/FCM/0422', 'Fatima College, Madurai', 'SHARP Batch 01', 100);
+const RAFI = stu('s4', 'Mohammed Rafi', 'SH2026/AMC/0431', 'American College', 'SHARP Batch 02', 35);
+const DIVYA = stu('s5', 'Divya Bharathi', 'SH2026/LDC/0418', 'Lady Doak College', 'SHARP Batch 01', 65);
 
 let courses: Course[] = [
   {
@@ -27,6 +42,7 @@ let courses: Course[] = [
     scope: 'Public',
     status: 'published',
     students: 1,
+    enrolled: [ARUN],
     about: 'HTML/CSS/JavaScript',
     learn: ['Create own static login page with validation'],
     requirements: ['Basic knowledge of html tags, css, javascript'],
@@ -65,6 +81,7 @@ let courses: Course[] = [
     scope: 'Public',
     status: 'published',
     students: 4,
+    enrolled: [PRIYA, KEERTHANA, RAFI, DIVYA],
     about: 'Speak, write and present with confidence at work.',
     learn: ['Hold a clear first conversation', 'Write short professional emails'],
     requirements: ['No prior knowledge needed'],
@@ -90,6 +107,7 @@ let courses: Course[] = [
     scope: 'Private',
     status: 'draft',
     students: 0,
+    enrolled: [],
     about: 'Lead a small team: set goals, give feedback, solve problems.',
     learn: ['Set clear goals for a team', 'Give useful feedback'],
     requirements: ['Willingness to lead a small project'],

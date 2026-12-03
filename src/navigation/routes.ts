@@ -18,6 +18,10 @@ export const Routes = {
   Attendance: 'Attendance',
   Certificates: 'Certificates',
   CourseManagement: 'CourseManagement',
+  Assignments: 'Assignments',
+  Assessments: 'Assessments',
+  Quizzes: 'Quizzes',
+  Submissions: 'Submissions',
   Gallery: 'Gallery',
   /** All photos / videos of one event (params: { eventId }) */
   GalleryEvent: 'GalleryEvent',
