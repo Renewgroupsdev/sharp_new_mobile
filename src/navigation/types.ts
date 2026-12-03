@@ -14,8 +14,12 @@ export type RootStackParamList = {
   [Routes.Module]: { key: string };
   [Routes.Notifications]: undefined;
   [Routes.UserManagement]: undefined;
+  [Routes.UserProfile]: { userId: string };
   [Routes.InstituteManagement]: undefined;
   [Routes.BatchManagement]: undefined;
+  [Routes.Attendance]: undefined;
+  [Routes.Certificates]: undefined;
+  [Routes.CourseManagement]: undefined;
   [Routes.Gallery]: undefined;
   [Routes.GalleryEvent]: { eventId: string };
   [Routes.Chat]: undefined;

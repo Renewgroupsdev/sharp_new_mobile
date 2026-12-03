@@ -181,3 +181,40 @@ export const BackIcon = memo((p: IconProps) => (
     <Path d="M11 6l-6 6 6 6" />
   </Base>
 ));
+
+export const FileTextIcon = memo((p: IconProps) => (
+  <Base {...p}>
+    <Path d="M6.5 3h7L19 8.5V19a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+    <Path d="M13.5 3v5.5H19M8.5 13h7M8.5 16.5h5" />
+  </Base>
+));
+
+export const CircleCheckIcon = memo((p: IconProps) => (
+  <Base {...p}>
+    <Circle cx="12" cy="12" r="8.5" />
+    <Path d="M8.5 12.3l2.5 2.5 4.5-5" />
+  </Base>
+));
+
+export const HelpCircleIcon = memo((p: IconProps) => (
+  <Base {...p}>
+    <Circle cx="12" cy="12" r="8.5" />
+    <Path d="M9.6 9.5a2.5 2.5 0 0 1 4.9.6c0 1.6-2.5 2-2.5 3.6" />
+    <Path d="M12 17h.01" strokeWidth={2.6} />
+  </Base>
+));
+
+export const InboxIcon = memo((p: IconProps) => (
+  <Base {...p}>
+    <Path d="M3.5 13.5l2.4-7A2 2 0 0 1 7.8 5h8.4a2 2 0 0 1 1.9 1.5l2.4 7" />
+    <Path d="M3.5 13.5V18a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-4.5h-5l-1.5 2.5h-4L8.5 13.5h-5z" />
+  </Base>
+));
+
+export const UnlockIcon = memo((p: IconProps) => (
+  <Base {...p}>
+    <Rect x="4.5" y="10.5" width="15" height="10" rx="2.5" />
+    <Path d="M8 10.5V7.5a4 4 0 0 1 7.7-1.5" />
+    <Path d="M12 15v2" />
+  </Base>
+));

@@ -17,10 +17,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../../../../core/theme/colors';
 import { ChevronDownIcon } from '../../../../shared/icons/ActionIcons';
 import { ChevronRightIcon, LogoutIcon } from '../../../../shared/icons/MenuIcons';
-import { ADMIN_MENU, AdminMenuKey } from '../../model/adminMenu';
+import { AdminMenuItem, AdminMenuKey } from '../../model/adminMenu';
 
 interface Props {
   visible: boolean;
+  /** Menu entries of the logged-in role */
+  items: AdminMenuItem[];
   userName: string;
   roleLabel: string;
   onClose: () => void;
@@ -39,7 +41,7 @@ const initialsOf = (name: string) =>
     .join('') || 'A';
 
 /** Left drawer opened by the ☰ button on the dashboard header */
-const SideMenu = ({ visible, userName, roleLabel, onClose, onSelect, onLogout }: Props) => {
+const SideMenu = ({ visible, items, userName, roleLabel, onClose, onSelect, onLogout }: Props) => {
   const progress = useRef(new Animated.Value(0)).current;
   const [mounted, setMounted] = useState(visible);
   // Which group (e.g. Institute Management) shows its sub-items
@@ -93,8 +95,8 @@ const SideMenu = ({ visible, userName, roleLabel, onClose, onSelect, onLogout }:
         </SafeAreaView>
 
         <ScrollView style={styles.fill} contentContainerStyle={styles.list}>
-          <Text style={styles.sectionLabel}>MANAGEMENT</Text>
-          {ADMIN_MENU.map(item => {
+          <Text style={styles.sectionLabel}>MENU</Text>
+          {items.map(item => {
             const isGroup = !!item.children?.length;
             const open = openGroup === item.key;
             return (

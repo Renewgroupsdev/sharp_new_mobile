@@ -186,3 +186,17 @@ export const BadgeIcon = memo((p: IconProps) => (
     <Path d="M8.5 16.5c.6-1.5 1.9-2.3 3.5-2.3s2.9.8 3.5 2.3" />
   </Base>
 ));
+
+export const DownloadIcon = memo((p: IconProps) => (
+  <Base {...p}>
+    <Path d="M12 4v11M7.5 11l4.5 4.5 4.5-4.5" />
+    <Path d="M5 19.5h14" />
+  </Base>
+));
+
+export const BanIcon = memo((p: IconProps) => (
+  <Base {...p}>
+    <Circle cx="12" cy="12" r="8.5" />
+    <Path d="M6 6l12 12" />
+  </Base>
+));

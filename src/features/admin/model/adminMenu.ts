@@ -5,9 +5,14 @@ import { IconProps } from '../../../shared/icons/HeaderIcons';
 import {
   AttendanceIcon,
   CertificateIcon,
+  CircleCheckIcon,
   CommunityIcon,
   CourseIcon,
+  FileTextIcon,
+  HelpCircleIcon,
+  InboxIcon,
   InstituteIcon,
+  UnlockIcon,
   UsersIcon,
 } from '../../../shared/icons/MenuIcons';
 
@@ -17,6 +22,15 @@ export type AdminMenuKey =
   | 'colleges'
   | 'batches'
   | 'courses'
+  | 'course_list'
+  | 'assignments'
+  | 'assessments'
+  | 'quiz'
+  | 'submissions'
+  | 'unlock_module'
+  | 'my_learning'
+  | 'my_attendance'
+  | 'my_certificates'
   | 'attendance'
   | 'certificates'
   | 'community'
@@ -65,6 +79,44 @@ export const ADMIN_MENU: AdminMenuItem[] = [
     title: 'Course Management',
     description: 'Create courses and organise their content.',
     Icon: CourseIcon,
+    children: [
+      {
+        key: 'course_list',
+        title: 'Courses',
+        description: 'Create courses and organise their modules and lessons.',
+        Icon: CourseIcon,
+      },
+      {
+        key: 'assignments',
+        title: 'Assignments',
+        description: 'Create assignments and set their due dates.',
+        Icon: FileTextIcon,
+      },
+      {
+        key: 'assessments',
+        title: 'Assessments',
+        description: 'Set up assessments and review the results.',
+        Icon: CircleCheckIcon,
+      },
+      {
+        key: 'quiz',
+        title: 'Quiz',
+        description: 'Build quizzes and question banks.',
+        Icon: HelpCircleIcon,
+      },
+      {
+        key: 'submissions',
+        title: 'Submissions',
+        description: 'Review what students submitted and give marks.',
+        Icon: InboxIcon,
+      },
+      {
+        key: 'unlock_module',
+        title: 'Unlock Module',
+        description: 'Unlock locked course modules for students.',
+        Icon: UnlockIcon,
+      },
+    ],
   },
   {
     key: 'attendance',

@@ -8,5 +8,6 @@ import { ComponentType } from 'react';
  *   hr: () => require('../../hr/view/HrDashboardScreen').default,
  */
 export const DASHBOARD_REGISTRY: Record<string, () => ComponentType<any>> = {
-  admin: () => require('../../admin/view/AdminDashboardScreen').default,
+  // One config-driven dashboard for every role (menu + numbers differ per role)
+  role: () => require('../view/RoleDashboardScreen').default,
 };

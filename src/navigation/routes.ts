@@ -11,8 +11,13 @@ export const Routes = {
   Module: 'Module',
   Notifications: 'Notifications',
   UserManagement: 'UserManagement',
+  /** One user's profile (params: { userId }) */
+  UserProfile: 'UserProfile',
   InstituteManagement: 'InstituteManagement',
   BatchManagement: 'BatchManagement',
+  Attendance: 'Attendance',
+  Certificates: 'Certificates',
+  CourseManagement: 'CourseManagement',
   Gallery: 'Gallery',
   /** All photos / videos of one event (params: { eventId }) */
   GalleryEvent: 'GalleryEvent',

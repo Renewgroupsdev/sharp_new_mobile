@@ -28,7 +28,6 @@ import { ManagedUser } from '../model/user.types';
 import { RoleFilter, useUserManagementViewModel } from '../viewmodel/useUserManagementViewModel';
 import RoleStrip from './components/RoleStrip';
 import UserCard from './components/UserCard';
-import UserDetailsSheet from './components/UserDetailsSheet';
 import UserFormModal from './components/UserFormModal';
 
 const FilterButton = ({
@@ -216,7 +215,6 @@ const UserManagementScreen = () => {
         onChange={vm.setInstitutes}
         onClose={vm.closeSheet}
       />
-      <UserDetailsSheet user={vm.viewing} onClose={vm.closeView} onEdit={vm.onEdit} />
       {vm.form ? (
         <UserFormModal
           mode={vm.form.mode}

@@ -147,6 +147,11 @@ const findOrThrow = (id: string) => {
 };
 
 export const UserService = {
+  /** One user by id. Real API: Api.get(`${ENDPOINTS.USERS}/${id}`) */
+  get(signal: AbortSignal | undefined, id: string): Promise<ManagedUser> {
+    return USE_MOCK ? delay(() => ({ ...findOrThrow(id) }), signal, 350) : Promise.reject(notReady());
+  },
+
   list(signal?: AbortSignal): Promise<ManagedUser[]> {
     return USE_MOCK ? delay(() => [...users], signal, 600) : Promise.reject(notReady());
   },

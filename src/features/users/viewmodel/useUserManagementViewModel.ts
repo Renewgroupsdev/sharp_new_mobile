@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toApiError } from '../../../core/api';
 import { useApi } from '../../../core/hooks/useApi';
 import { NavigationService } from '../../../navigation/navigationRef';
+import { Routes } from '../../../navigation/routes';
 import { AppAlert } from '../../../shared/alert';
 import { ManagedUser, ROLES, STATUSES, UserRole, UserStatus } from '../model/user.types';
 import { INSTITUTES, UserService } from '../service/userService';
@@ -33,7 +34,6 @@ export const useUserManagementViewModel = () => {
   const [sheet, setSheet] = useState<FilterSheet>(null);
 
   const [form, setForm] = useState<FormState>(null);
-  const [viewing, setViewing] = useState<ManagedUser | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -96,10 +96,12 @@ export const useUserManagementViewModel = () => {
   const replaceUser = (u: ManagedUser) => setUsers(list => list.map(x => (x.id === u.id ? u : x)));
 
   // ---- Row actions ----
-  const onView = useCallback((u: ManagedUser) => setViewing(u), []);
+  const onView = useCallback(
+    (u: ManagedUser) => NavigationService.navigate(Routes.UserProfile, { userId: u.id }),
+    [],
+  );
   const onAdd = useCallback(() => setForm({ mode: 'add' }), []);
   const onEdit = useCallback((u: ManagedUser) => {
-    setViewing(null);
     setForm({ mode: 'edit', user: u });
   }, []);
   const closeForm = useCallback(() => setForm(null), []);
@@ -230,8 +232,6 @@ export const useUserManagementViewModel = () => {
 
     // actions
     busyId,
-    viewing,
-    closeView: () => setViewing(null),
     form,
     onAdd,
     onEdit,

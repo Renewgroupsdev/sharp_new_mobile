@@ -45,18 +45,21 @@ export const DEFAULT_NAV_CONFIG = RESTRICTED_NAV_CONFIG;
  * New role? Copy the ADMIN entry, e.g.
  *   [KNOWN_ROLES.HR]: { id: 'hr', dashboard: 'hr', initialTab: 'home', tabs: [TAB_HOME, TAB_PROFILE] },
  */
+/** Every role shares ONE dashboard screen ('role'); its content comes from the role's menu + data */
+const roleNav = (id: string): AppNavConfig => ({
+  id,
+  dashboard: 'role',
+  initialTab: 'home',
+  tabs: [TAB_HOME, TAB_PROFILE],
+});
+
 export const ROLE_NAV_CONFIGS: Record<KnownRole, AppNavConfig> = {
-  [KNOWN_ROLES.ADMIN]: {
-    id: 'admin',
-    dashboard: 'admin',
-    initialTab: 'home',
-    tabs: [TAB_HOME, TAB_PROFILE],
-  },
-  // Reuses the full Admin UI: same dashboard, side menu, tabs and screens
-  [KNOWN_ROLES.SUPER_ADMIN]: {
-    id: 'super_admin',
-    dashboard: 'admin',
-    initialTab: 'home',
-    tabs: [TAB_HOME, TAB_PROFILE],
-  },
+  [KNOWN_ROLES.ADMIN]: roleNav('admin'),
+  [KNOWN_ROLES.SUPER_ADMIN]: roleNav('super_admin'),
+  [KNOWN_ROLES.OB]: roleNav('ob'),
+  [KNOWN_ROLES.MENTOR]: roleNav('mentor'),
+  [KNOWN_ROLES.TRAINER]: roleNav('trainer'),
+  [KNOWN_ROLES.INSTITUTION]: roleNav('institution'),
+  [KNOWN_ROLES.STUDENT]: roleNav('student'),
+  [KNOWN_ROLES.MEMBER]: roleNav('member'),
 };

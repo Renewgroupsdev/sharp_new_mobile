@@ -21,6 +21,12 @@ export const KNOWN_ROLES = {
   ADMIN: 'admin',
   /** "Super Admin" / "super_admin" / "SUPER-ADMIN" / "SuperAdmin" normalize to this */
   SUPER_ADMIN: 'superadmin',
+  OB: 'ob',
+  MENTOR: 'mentor',
+  TRAINER: 'trainer',
+  STUDENT: 'student',
+  MEMBER: 'member',
+  INSTITUTION: 'institution',
 } as const;
 
 export type KnownRole = (typeof KNOWN_ROLES)[keyof typeof KNOWN_ROLES];
