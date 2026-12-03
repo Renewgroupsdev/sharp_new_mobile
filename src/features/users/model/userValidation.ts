@@ -1,64 +1,62 @@
-import { ManagedUser, UserFormErrors, UserFormValues } from './user.types';
+import { FORM_KEYS, FormField, UserFormErrors, UserFormValues } from './user.types';
 
-const USERNAME_RE = /^[a-z0-9.]{3,30}$/i;
-const MOBILE_RE = /^[6-9]\d{9}$/;
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+/** Does this field show for the current values? (`visible_when` of the form schema) */
+export const isFieldVisible = (field: FormField, values: UserFormValues) => {
+  const rules = field.visible_when;
+  if (!rules) {
+    return true;
+  }
+  return Object.entries(rules).every(([key, allowed]) => {
+    const valueKey = key === 'role' ? 'role' : FORM_KEYS[key] ?? key;
+    const current = (values as unknown as Record<string, unknown>)[valueKey];
+    return allowed.includes(String(current ?? ''));
+  });
+};
 
 /**
- * Checks the Add / Edit user form.
- * `others` = existing users (except the one being edited) for duplicate checks.
+ * Quick checks before sending, built from the form schema (required, min / max / pattern).
+ * The server stays the judge (duplicate username, email...): its 422 messages show under the fields.
  */
 export const validateUserForm = (
   v: UserFormValues,
   mode: 'add' | 'edit',
-  others: ManagedUser[],
+  fields: FormField[],
 ): UserFormErrors => {
   const e: UserFormErrors = {};
-
-  if (!v.role) {
-    e.role = 'Select a role.';
-  }
-
-  const name = v.name.trim();
-  if (!name) {
-    e.name = 'Enter the full name.';
-  } else if (name.length < 2) {
-    e.name = 'Name is too short.';
-  }
-
-  const username = v.username.trim();
-  if (!username) {
-    e.username = 'Enter a username.';
-  } else if (!USERNAME_RE.test(username)) {
-    e.username = '3–30 letters, numbers or dots.';
-  } else if (others.some(u => u.username.toLowerCase() === username.toLowerCase())) {
-    e.username = 'This username is already taken.';
-  }
-
-  if (mode === 'add') {
-    if (!v.password) {
-      e.password = 'Enter or generate a password.';
-    } else if (v.password.length < 6) {
-      e.password = 'At least 6 characters.';
+  fields.forEach(f => {
+    const valueKey = FORM_KEYS[f.key];
+    if (!valueKey || !isFieldVisible(f, v)) {
+      return;
     }
-  }
-
-  const mobile = v.mobile.trim();
-  if (!mobile) {
-    e.mobile = 'Enter the mobile number.';
-  } else if (!MOBILE_RE.test(mobile)) {
-    e.mobile = 'Enter a valid 10-digit mobile number.';
-  }
-
-  const email = v.email.trim();
-  if (!email) {
-    e.email = 'Enter the email address.';
-  } else if (!EMAIL_RE.test(email)) {
-    e.email = 'Enter a valid email address.';
-  } else if (others.some(u => u.email.toLowerCase() === email.toLowerCase())) {
-    e.email = 'This email is already used.';
-  }
-
+    if (valueKey === 'password' && mode === 'edit') {
+      return;
+    }
+    const raw = v[valueKey];
+    const text = Array.isArray(raw) ? raw.join(',') : String(raw ?? '').trim();
+    if (!text) {
+      if (f.required) {
+        e[valueKey] = `${f.label} is required.`;
+      }
+      return;
+    }
+    const rules = f.validation;
+    if (!rules || Array.isArray(raw)) {
+      return;
+    }
+    if (rules.min != null && text.length < rules.min) {
+      e[valueKey] = `${f.label} needs at least ${rules.min} characters.`;
+    } else if (rules.max != null && text.length > rules.max) {
+      e[valueKey] = `${f.label} can be at most ${rules.max} characters.`;
+    } else if (rules.pattern) {
+      try {
+        if (!new RegExp(rules.pattern).test(text)) {
+          e[valueKey] = `${f.label} is not valid.`;
+        }
+      } catch {
+        // bad pattern from the server: let the server decide
+      }
+    }
+  });
   return e;
 };
 

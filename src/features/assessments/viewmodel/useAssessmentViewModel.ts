@@ -1,164 +1,88 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-import { toApiError } from '../../../core/api';
+import { filterLabel, filterOptions, TabDef } from '../../../core/api';
 import { useApi } from '../../../core/hooks/useApi';
 import { NavigationService } from '../../../navigation/navigationRef';
 import { AppAlert } from '../../../shared/alert';
-import {
-  Assessment,
-  AssessmentStatus,
-  GroupSummary,
-  Question,
-  QuestionType,
-  STATUS_OPTIONS,
-  TYPE_OPTIONS,
-} from '../model/assessment.types';
+import { useServerList } from '../../assignments/viewmodel/useServerList';
+import { errorText } from '../../assignments/service/mappers';
+import { Assessment, GroupSummary, Question } from '../model/assessment.types';
 import { AssessmentService } from '../service/assessmentService';
 
 export type AssessmentTab = 'list' | 'groups' | 'bank' | 'settings';
-export type AssessmentSheet = 'status' | 'course' | 'group' | 'type' | null;
 
-const showError = (title: string, e: unknown) => AppAlert.show(title, toApiError(e).message);
+const KNOWN_TABS: AssessmentTab[] = ['list', 'groups', 'bank', 'settings'];
+/** Used only when the server sent no `tabs` */
+const FALLBACK_TABS: TabDef[] = [
+  { key: 'list', label: 'List' },
+  { key: 'settings', label: 'Settings' },
+];
+
+const showError = (title: string, e: unknown) => AppAlert.show(title, errorText(e));
 
 /**
- * Assessment ViewModel: List / Groups / Bank tabs (view + delete). Every number
- * (marks, questions per group, groups in use) is worked out from the loaded data.
+ * Assessment ViewModel: List / Groups / Bank tabs (view + delete). Stats, filters, tabs, counts,
+ * marks, question counts and row buttons all come from the server; search and filters are sent as
+ * query params and the list reloads.
  */
 export const useAssessmentViewModel = () => {
-  const assessmentsApi = useApi(AssessmentService.listAssessments);
-  const groupsApi = useApi(AssessmentService.listGroups);
-  const questionsApi = useApi(AssessmentService.listQuestions);
-  const { execute: loadAssessments, data: assessmentData } = assessmentsApi;
-  const { execute: loadGroups, data: groupData } = groupsApi;
-  const { execute: loadQuestions, data: questionData } = questionsApi;
-
   const [tab, setTab] = useState<AssessmentTab>('list');
-  const [assessments, setAssessments] = useState<Assessment[]>([]);
-  const [groupList, setGroupList] = useState<{ id: string; name: string }[]>([]);
-  const [questions, setQuestions] = useState<Question[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
 
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<AssessmentStatus | 'all'>('all');
-  const [course, setCourse] = useState('all');
-  const [group, setGroup] = useState('all');
-  const [type, setType] = useState<QuestionType | 'all'>('all');
-  const [sheet, setSheet] = useState<AssessmentSheet>(null);
+  const list = useServerList(AssessmentService.listAssessments, tab === 'list' || tab === 'settings');
+  const groups = useServerList(AssessmentService.listGroups, tab === 'groups');
+  const bank = useServerList(AssessmentService.listQuestions, tab === 'bank');
+  const active = tab === 'groups' ? groups : tab === 'bank' ? bank : list;
 
+  const detailApi = useApi(AssessmentService.getAssessment);
+  const groupQuestionsApi = useApi(AssessmentService.listQuestions);
+  const { execute: loadDetail } = detailApi;
+  const { execute: loadGroupQuestions } = groupQuestionsApi;
+
+  const [sheet, setSheet] = useState<string | null>(null);
   const [assessmentId, setAssessmentId] = useState<string | null>(null);
   const [groupId, setGroupId] = useState<string | null>(null);
   const [questionId, setQuestionId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
-    loadAssessments();
-    loadGroups();
-    loadQuestions();
-  }, [loadAssessments, loadGroups, loadQuestions]);
+    if (assessmentId) {
+      loadDetail(assessmentId);
+    }
+  }, [assessmentId, loadDetail]);
 
   useEffect(() => {
-    if (assessmentData) {
-      setAssessments(assessmentData);
+    if (groupId) {
+      loadGroupQuestions({ group: groupId });
     }
-  }, [assessmentData]);
-  useEffect(() => {
-    if (groupData) {
-      setGroupList(groupData);
-    }
-  }, [groupData]);
-  useEffect(() => {
-    if (questionData) {
-      setQuestions(questionData);
-    }
-  }, [questionData]);
+  }, [groupId, loadGroupQuestions]);
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await Promise.all([loadAssessments(), loadGroups(), loadQuestions()]);
-    setRefreshing(false);
-  }, [loadAssessments, loadGroups, loadQuestions]);
-
-  const changeTab = useCallback((t: AssessmentTab) => {
-    setTab(t);
-    setSearch('');
-  }, []);
-
-  // ---- Derived numbers ----
-  const groups = useMemo<GroupSummary[]>(
-    () =>
-      groupList.map(g => ({
-        ...g,
-        questions: questions.filter(q => q.groupId === g.id).length,
-        marks: questions.filter(q => q.groupId === g.id).reduce((n, q) => n + q.marks, 0),
-        usedBy: assessments.filter(a => a.groupIds.includes(g.id)).length,
-      })),
-    [groupList, questions, assessments],
-  );
-
-  /** Total marks of an assessment = marks of every question in its groups */
-  const marksOf = useCallback(
-    (a: Assessment) =>
-      questions.filter(q => a.groupIds.includes(q.groupId)).reduce((n, q) => n + q.marks, 0),
-    [questions],
-  );
-  const questionCountOf = useCallback(
-    (a: Assessment) => questions.filter(q => a.groupIds.includes(q.groupId)).length,
-    [questions],
-  );
-
-  const stats = useMemo(
-    () => ({
-      total: assessments.length,
-      published: assessments.filter(a => a.status === 'published').length,
-      draft: assessments.filter(a => a.status === 'draft').length,
-      closed: assessments.filter(a => a.status === 'closed').length,
-    }),
-    [assessments],
-  );
-
-  const courses = useMemo(() => Array.from(new Set(assessments.map(a => a.course))).sort(), [assessments]);
-
-  const q = search.trim().toLowerCase();
-  const matches = useCallback((fields: string[]) => !q || fields.some(f => f.toLowerCase().includes(q)), [q]);
-
-  const filteredAssessments = useMemo(
-    () =>
-      assessments.filter(
-        a =>
-          (status === 'all' || a.status === status) &&
-          (course === 'all' || a.course === course) &&
-          matches([a.title, a.id, a.course, a.module, a.topic]),
-      ),
-    [assessments, status, course, matches],
-  );
-  const filteredGroups = useMemo(() => groups.filter(g => matches([g.name])), [groups, matches]);
-  const filteredQuestions = useMemo(
-    () =>
-      questions.filter(
-        qn =>
-          (group === 'all' || qn.groupId === group) &&
-          (type === 'all' || qn.type === type) &&
-          matches([qn.text, groupList.find(g => g.id === qn.groupId)?.name ?? '']),
-      ),
-    [questions, group, type, matches, groupList],
-  );
-
-  const groupName = useCallback(
-    (id: string) => groupList.find(g => g.id === id)?.name ?? '—',
-    [groupList],
+  const changeTab = useCallback(
+    (t: AssessmentTab) => {
+      if (t === 'settings') {
+        // The settings picker lists every assessment, not the filtered ones
+        list.clear();
+      }
+      setTab(t);
+    },
+    [list],
   );
 
   // ---- Delete ----
-  const run = useCallback(async (id: string, errorTitle: string, task: () => Promise<void>) => {
+  const run = useCallback(async (id: string, errorTitle: string, task: () => Promise<string>) => {
     setBusyId(id);
     try {
-      await task();
+      const message = await task();
+      AppAlert.show('Deleted', message, undefined, { tone: 'success' });
     } catch (e) {
       showError(errorTitle, e);
     } finally {
       setBusyId(null);
     }
   }, []);
+
+  const { reload: reloadList } = list;
+  const { reload: reloadGroups } = groups;
+  const { reload: reloadBank } = bank;
 
   const onDeleteAssessment = useCallback(
     (a: Assessment) =>
@@ -169,12 +93,13 @@ export const useAssessmentViewModel = () => {
         destructive: true,
         onConfirm: () =>
           run(a.id, 'Could not delete', async () => {
-            await AssessmentService.removeAssessment(a.id);
-            setAssessments(list => list.filter(x => x.id !== a.id));
+            const message = await AssessmentService.removeAssessment(a.id);
             setAssessmentId(null);
+            await reloadList();
+            return message;
           }),
       }),
-    [run],
+    [run, reloadList],
   );
 
   const onDeleteGroup = useCallback(
@@ -186,13 +111,13 @@ export const useAssessmentViewModel = () => {
         destructive: true,
         onConfirm: () =>
           run(g.id, 'Could not delete', async () => {
-            await AssessmentService.removeGroup(g.id);
-            setGroupList(list => list.filter(x => x.id !== g.id));
-            setQuestions(list => list.filter(x => x.groupId !== g.id));
+            const message = await AssessmentService.removeGroup(g.id);
             setGroupId(null);
+            await reloadGroups();
+            return message;
           }),
       }),
-    [run],
+    [run, reloadGroups],
   );
 
   const onDeleteQuestion = useCallback(
@@ -204,67 +129,67 @@ export const useAssessmentViewModel = () => {
         destructive: true,
         onConfirm: () =>
           run(qn.id, 'Could not delete', async () => {
-            await AssessmentService.removeQuestion(qn.id);
-            setQuestions(list => list.filter(x => x.id !== qn.id));
+            const message = await AssessmentService.removeQuestion(qn.id);
             setQuestionId(null);
+            await reloadBank();
+            return message;
           }),
       }),
-    [run],
+    [run, reloadBank],
   );
 
-  const loading =
-    (assessmentsApi.loading && !assessmentData) ||
-    (groupsApi.loading && !groupData) ||
-    (questionsApi.loading && !questionData);
+  const filters = (active.filters ?? []).filter(f => f.type === 'select');
+  const valueOf = (key: string) => active.values[key] ?? 'all';
+
+  const tabs: TabDef[] = (list.tabs?.length ? list.tabs : FALLBACK_TABS).filter(t =>
+    KNOWN_TABS.includes(t.key as AssessmentTab),
+  );
+
+  const viewingAssessment = list.items.find(a => a.id === assessmentId) ?? null;
+  const viewingGroup = groups.items.find(g => g.id === groupId) ?? null;
 
   return {
     tab,
     setTab: changeTab,
-    stats,
-    counts: { list: assessments.length, groups: groups.length, bank: questions.length },
-    isInitialLoading: loading && !refreshing,
-    errorMessage: !assessmentData && assessmentsApi.error ? assessmentsApi.error.message : null,
-    refreshing,
-    onRefresh,
-    onRetry: assessmentsApi.retry,
+    tabs,
+    stats: list.stats,
+    capabilities: list.capabilities,
+    isInitialLoading: active.initialLoading,
+    errorMessage: active.errorMessage,
+    refreshing: active.refreshing,
+    onRefresh: active.onRefresh,
+    onRetry: active.retry,
     onBack: NavigationService.goBack,
 
-    search,
-    setSearch,
-    assessments: filteredAssessments,
-    allAssessments: assessments,
-    groups: filteredGroups,
-    allGroups: groups,
-    questions: filteredQuestions,
-    allQuestions: questions,
-    marksOf,
-    questionCountOf,
-    groupName,
+    search: active.search,
+    setSearch: active.setSearch,
+    total: active.total,
+    assessments: list.items,
+    allAssessments: list.items,
+    groups: groups.items,
+    questions: bank.items,
 
-    status,
-    setStatus: (v: string) => setStatus(v as AssessmentStatus | 'all'),
-    statusLabel: STATUS_OPTIONS.find(s => s.value === status)?.label ?? 'Status',
-    statusOptions: STATUS_OPTIONS,
-    course,
-    setCourse,
-    courseLabel: course === 'all' ? 'All courses' : course,
-    courseOptions: [{ value: 'all', label: 'All courses' }, ...courses.map(c => ({ value: c, label: c }))],
-    group,
-    setGroup,
-    groupLabel: group === 'all' ? 'All groups' : groupName(group),
-    groupOptions: [{ value: 'all', label: 'All groups' }, ...groupList.map(g => ({ value: g.id, label: g.name }))],
-    type,
-    setType: (v: string) => setType(v as QuestionType | 'all'),
-    typeLabel: TYPE_OPTIONS.find(t => t.value === type)?.label ?? 'Type',
-    typeOptions: TYPE_OPTIONS,
+    filters,
+    valueOf,
+    labelOf: (key: string) => filterLabel(active.filters, key, valueOf(key)),
+    optionsOf: (key: string) => filterOptions(active.filters, key),
+    setFilter: active.setFilter,
     sheet,
+    sheetTitle: filters.find(f => f.key === sheet)?.label ?? '',
     openSheet: setSheet,
     closeSheet: () => setSheet(null),
+    hasFilters: active.hasFilters,
+    clearFilters: active.clear,
 
     busyId,
-    viewingAssessment: assessments.find(a => a.id === assessmentId) ?? null,
-    viewingGroup: groups.find(g => g.id === groupId) ?? null,
-    viewingQuestion: questions.find(x => x.id === questionId) ?? null,
+    viewingAssessment,
+    viewingGroup,
+    viewingQuestion: bank.items.find(x => x.id === questionId) ?? null,
+    /** Groups and questions of the opened assessment (detail endpoint) */
+    assessmentDetail: detailApi.data?.item.id === assessmentId ? detailApi.data : null,
+    assessmentLoading: detailApi.loading,
+    groupQuestions: groupQuestionsApi.data?.items ?? [],
+    groupQuestionsLoading: groupQuestionsApi.loading,
     onViewAssessment: (a: Assessment) => setAssessmentId(a.id),
     onViewGroup: (g: GroupSummary) => setGroupId(g.id),
     onViewQuestion: (x: Question) => setQuestionId(x.id),

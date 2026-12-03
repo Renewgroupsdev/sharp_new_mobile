@@ -35,6 +35,8 @@ export interface DashboardData {
   /** The one thing to do now (top card) */
   focus: { title: string; text: string; actionKey?: AdminMenuKey; actionLabel?: string };
   kpis: DashboardKpi[];
+  /** Menu keys of the big shortcut tiles (max 6), chosen by the server for the role */
+  quick_actions: string[];
   attentionTitle: string;
   attention: DashboardRow[];
   activity: DashboardRow[];

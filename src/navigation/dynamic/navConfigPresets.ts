@@ -53,13 +53,16 @@ const roleNav = (id: string): AppNavConfig => ({
   tabs: [TAB_HOME, TAB_PROFILE],
 });
 
+/** Same tabs, text-only dashboard (placeholder) */
+const textNav = (id: string): AppNavConfig => ({ ...roleNav(id), dashboard: 'role_text' });
+
 export const ROLE_NAV_CONFIGS: Record<KnownRole, AppNavConfig> = {
   [KNOWN_ROLES.ADMIN]: roleNav('admin'),
   [KNOWN_ROLES.SUPER_ADMIN]: roleNav('super_admin'),
-  [KNOWN_ROLES.OB]: roleNav('ob'),
-  [KNOWN_ROLES.MENTOR]: roleNav('mentor'),
+  [KNOWN_ROLES.OB]: textNav('ob'),
+  [KNOWN_ROLES.MENTOR]: textNav('mentor'),
   [KNOWN_ROLES.TRAINER]: roleNav('trainer'),
-  [KNOWN_ROLES.INSTITUTION]: roleNav('institution'),
+  [KNOWN_ROLES.INSTITUTION]: textNav('institution'),
   [KNOWN_ROLES.STUDENT]: roleNav('student'),
-  [KNOWN_ROLES.MEMBER]: roleNav('member'),
+  [KNOWN_ROLES.MEMBER]: textNav('member'),
 };

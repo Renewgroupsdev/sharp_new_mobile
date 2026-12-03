@@ -1,197 +1,207 @@
-import { ApiError } from '../../../core/api';
-import { todayISO } from '../../../core/utils/dateUtils';
-import { Course, CourseCategory, EnrolledStudent } from '../model/course.types';
+import { Api, ApiEnvelope, cleanParams, ListData, unwrap } from '../../../core/api';
+import {
+  Chapter,
+  Course,
+  CourseCategory,
+  CourseStatus,
+  EnrolledStudent,
+  LessonType,
+} from '../model/course.types';
 
-/**
- * true  = sample data kept in memory (no course API yet)
- * false = real API. Replace each mock branch below with an Api call, e.g.
- *           list           -> Api.get(ENDPOINTS.COURSES)            (include deleted courses with deletedOn)
- *           listCategories -> Api.get(ENDPOINTS.COURSE_CATEGORIES)
- *           approve        -> Api.post(`${ENDPOINTS.COURSES}/${id}/approve`)
- *           remove         -> Api.delete(`${ENDPOINTS.COURSES}/${id}`)
- *         and map the server's fields to the types. Screens and view models stay unchanged.
- */
-const USE_MOCK = true;
+// Paths are relative: the API client adds `{role_id}/` in front.
+const COURSES = 'courses';
+const COURSE_CATEGORIES = 'course-categories';
 
-const stu = (
-  id: string,
-  name: string,
-  code: string,
-  college: string,
-  batch: string,
-  progress: number,
-): EnrolledStudent => ({ id, name, code, college, batch, progress });
+// ---- server shapes (snake_case) -------------------------------------------------
 
-const PRIYA = stu('s1', 'Priya R', 'SH2026/FCM/0412', 'Fatima College, Madurai', 'SHARP Batch 01', 50);
-const ARUN = stu('s2', 'Arun Kumar', 'SH2026/TCM/0405', 'Thiagarajar College', 'SHARP Batch 02', 80);
-const KEERTHANA = stu('s3', 'Keerthana V', 'SH2026/FCM/0422', 'Fatima College, Madurai', 'SHARP Batch 01', 100);
-const RAFI = stu('s4', 'Mohammed Rafi', 'SH2026/AMC/0431', 'American College', 'SHARP Batch 02', 35);
-const DIVYA = stu('s5', 'Divya Bharathi', 'SH2026/LDC/0418', 'Lady Doak College', 'SHARP Batch 01', 65);
+interface RawLesson {
+  id: string;
+  title: string;
+  type: LessonType;
+  minutes: number;
+}
 
-let courses: Course[] = [
-  {
-    id: '6',
-    code: 'CRS-006',
-    title: 'HTML5, CSS3 and JavaScript Foundations',
-    category: 'Soft Skills',
-    mentors: ['SG'],
-    batches: ['SHARP Batch 02'],
-    delivery: 'On Campus',
-    level: 'Beginner',
-    durationHours: 30,
-    scope: 'Public',
-    status: 'published',
-    students: 1,
-    enrolled: [ARUN],
-    about: 'HTML/CSS/JavaScript',
-    learn: ['Create own static login page with validation'],
-    requirements: ['Basic knowledge of html tags, css, javascript'],
-    chapters: [
-      {
-        id: 'ch1',
-        title: 'Semantic HTML and page structure',
-        lessons: [{ id: 'l1', title: 'Html tag structure', type: 'video', minutes: 45 }],
-      },
-      {
-        id: 'ch2',
-        title: 'CSS box model and responsive layout',
-        lessons: [
-          { id: 'l2', title: 'Making Basic css styles using Class and Id of html tags', type: 'document', minutes: 60 },
-          { id: 'l3', title: 'Integrate CSS styles into HTML page', type: 'task', minutes: 60 },
-        ],
-      },
-      {
-        id: 'ch3',
-        title: 'JavaScript variables and functions',
-        lessons: [{ id: 'l4', title: 'Basics of javascript variables and functions', type: 'video', minutes: 60 }],
-      },
-    ],
-    deletedOn: null,
-  },
-  {
-    id: '5',
-    code: 'CRS-005',
-    title: 'Professional Communication Skills',
-    category: 'Soft Skills',
-    mentors: ['R. Venkatesh'],
-    batches: ['SHARP Batch 01'],
-    delivery: 'On Campus',
-    level: 'Intermediate',
-    durationHours: 10,
-    scope: 'Public',
-    status: 'published',
-    students: 4,
-    enrolled: [PRIYA, KEERTHANA, RAFI, DIVYA],
-    about: 'Speak, write and present with confidence at work.',
-    learn: ['Hold a clear first conversation', 'Write short professional emails'],
-    requirements: ['No prior knowledge needed'],
-    chapters: [
-      {
-        id: 'ch4',
-        title: 'Introductions and first impressions',
-        lessons: [{ id: 'l5', title: 'Introducing yourself', type: 'video', minutes: 30 }],
-      },
-    ],
-    deletedOn: null,
-  },
-  {
-    id: '4',
-    code: 'CRS-004',
-    title: 'Leadership Basics',
-    category: 'Leadership',
-    mentors: ['Dinesh'],
-    batches: ['SHARP Batch 01', 'SHARP Batch 02'],
-    delivery: 'Online',
-    level: 'Beginner',
-    durationHours: 8,
-    scope: 'Private',
-    status: 'draft',
-    students: 0,
-    enrolled: [],
-    about: 'Lead a small team: set goals, give feedback, solve problems.',
-    learn: ['Set clear goals for a team', 'Give useful feedback'],
-    requirements: ['Willingness to lead a small project'],
-    chapters: [
-      {
-        id: 'ch5',
-        title: 'Leading a small team',
-        lessons: [
-          { id: 'l6', title: 'What makes a good leader', type: 'video', minutes: 25 },
-          { id: 'l7', title: 'Team goals worksheet', type: 'task', minutes: 20 },
-        ],
-      },
-    ],
-    deletedOn: null,
-  },
-];
+interface RawChapter {
+  id: string;
+  title: string;
+  lessons?: RawLesson[];
+}
 
-const categories: CourseCategory[] = [
-  {
-    id: 'cat1',
-    name: 'Soft Skills',
-    description: 'Communication, teamwork and workplace readiness.',
-    courses: 2,
-    active: true,
-  },
-  {
-    id: 'cat2',
-    name: 'Leadership',
-    description: 'Leading people, projects and yourself.',
-    courses: 1,
-    active: true,
-  },
-];
+interface RawCourse {
+  id: string;
+  code: string;
+  title: string;
+  category?: string | null;
+  mentors?: string[];
+  batches?: string[];
+  delivery?: string;
+  level?: string;
+  duration_hours?: number;
+  scope?: string;
+  status: string;
+  students?: number;
+  thumbnail?: string | null;
+  deleted_on?: string | null;
+  about?: string | null;
+  learn?: string[];
+  requirements?: string[];
+  chapters?: RawChapter[];
+  actions?: string[];
+}
 
-const delay = <T>(value: () => T, signal?: AbortSignal, ms = 400) =>
-  new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      try {
-        resolve(value());
-      } catch (e) {
-        reject(e);
-      }
-    }, ms);
-    signal?.addEventListener('abort', () => {
-      clearTimeout(timer);
-      reject(new ApiError('cancelled', 'Request cancelled.'));
-    });
-  });
+interface RawCategory {
+  id: string;
+  name: string;
+  description?: string | null;
+  courses?: number;
+  active?: boolean;
+  actions?: string[];
+}
 
-const notReady = () => new ApiError('unknown', 'Course API is not configured yet.');
+interface RawStudent {
+  id: string;
+  name: string;
+  code?: string;
+  college?: string;
+  batch?: string;
+  progress?: number;
+}
 
-const change = (id: string, patch: (c: Course) => Course) => {
-  const found = courses.find(c => c.id === id);
-  if (!found) {
-    throw new ApiError('client', 'Course not found.', 404);
-  }
-  const updated = patch(found);
-  courses = courses.map(c => (c.id === id ? updated : c));
-  return updated;
-};
+// ---- mappers ------------------------------------------------------------------
+
+const mapChapter = (c: RawChapter): Chapter => ({
+  id: String(c.id),
+  title: c.title,
+  lessons: (c.lessons ?? []).map(l => ({
+    id: String(l.id),
+    title: l.title,
+    type: l.type,
+    minutes: l.minutes,
+  })),
+});
+
+const mapCourse = (r: RawCourse, actions?: string[]): Course => ({
+  id: String(r.id),
+  code: r.code,
+  title: r.title,
+  category: r.category ?? '',
+  mentors: r.mentors ?? [],
+  batches: r.batches ?? [],
+  delivery: r.delivery ?? '',
+  level: r.level ?? '',
+  durationHours: r.duration_hours ?? 0,
+  scope: r.scope === 'Private' ? 'Private' : 'Public',
+  status: r.status as CourseStatus,
+  students: r.students ?? 0,
+  thumbnail: r.thumbnail ?? undefined,
+  deletedOn: r.deleted_on ?? null,
+  about: r.about ?? '',
+  learn: r.learn ?? [],
+  requirements: r.requirements ?? [],
+  chapters: (r.chapters ?? []).map(mapChapter),
+  actions: actions ?? r.actions ?? [],
+});
+
+const mapCategory = (r: RawCategory): CourseCategory => ({
+  id: String(r.id),
+  name: r.name,
+  description: r.description ?? '',
+  courses: r.courses ?? 0,
+  active: r.active ?? true,
+  actions: r.actions ?? [],
+});
+
+const mapStudent = (r: RawStudent): EnrolledStudent => ({
+  id: String(r.id),
+  name: r.name,
+  code: r.code ?? '',
+  college: r.college ?? '',
+  batch: r.batch ?? '',
+  progress: r.progress ?? 0,
+});
+
+// ---- public types ---------------------------------------------------------------
+
+export interface CourseQuery {
+  search?: string;
+  status?: string;
+  category?: string;
+  /** true = the Deleted tab */
+  deleted?: boolean;
+}
+
+/** List body from the server: items plus stats, filters, tabs and capabilities */
+export type CourseList = ListData<Course> & { total: number };
+export type CategoryList = ListData<CourseCategory> & { total: number };
+
+export interface MutationResult {
+  message: string;
+}
 
 export const CourseService = {
-  /** All courses, deleted ones included (deletedOn set). signal first, for useApi(). */
-  list(signal?: AbortSignal): Promise<Course[]> {
-    return USE_MOCK ? delay(() => [...courses], signal, 600) : Promise.reject(notReady());
+  /** Courses (or the Deleted tab). signal first, for useApi(). */
+  async list(signal: AbortSignal, query: CourseQuery = {}): Promise<CourseList> {
+    const res = await Api.get<ApiEnvelope<ListData<RawCourse>>>(COURSES, {
+      params: cleanParams({
+        search: query.search,
+        status: query.status,
+        category: query.category,
+        deleted: query.deleted ? 1 : 0,
+        per_page: 100,
+      }),
+      signal,
+    });
+    const data = unwrap(res);
+    const items = (data.items ?? []).map(r => mapCourse(r));
+    return { ...data, items, total: res.meta?.pagination?.total ?? items.length };
   },
 
-  listCategories(signal?: AbortSignal): Promise<CourseCategory[]> {
-    return USE_MOCK ? delay(() => [...categories], signal, 400) : Promise.reject(notReady());
+  async listCategories(signal: AbortSignal, query: CourseQuery = {}): Promise<CategoryList> {
+    const res = await Api.get<ApiEnvelope<ListData<RawCategory>>>(COURSE_CATEGORIES, {
+      params: cleanParams({ search: query.search, per_page: 100 }),
+      signal,
+    });
+    const data = unwrap(res);
+    const items = (data.items ?? []).map(mapCategory);
+    return { ...data, items, total: res.meta?.pagination?.total ?? items.length };
+  },
+
+  /** One course with about / learn / requirements / chapters */
+  async detail(signal: AbortSignal, id: string): Promise<Course> {
+    const res = await Api.get<ApiEnvelope<{ item: RawCourse; actions?: string[] }>>(`${COURSES}/${id}`, {
+      signal,
+    });
+    const data = unwrap(res);
+    return mapCourse(data.item, data.actions);
+  },
+
+  /** Students enrolled in one course */
+  async students(signal: AbortSignal, id: string, search?: string): Promise<EnrolledStudent[]> {
+    const res = await Api.get<ApiEnvelope<{ items: RawStudent[] }>>(`${COURSES}/${id}/students`, {
+      params: cleanParams({ search, per_page: 100 }),
+      signal,
+    });
+    return (unwrap(res).items ?? []).map(mapStudent);
   },
 
   /** Approve = publish a draft course */
-  approve(id: string): Promise<Course> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => change(id, c => ({ ...c, status: 'published' })));
+  async approve(id: string): Promise<MutationResult> {
+    const res = await Api.post<ApiEnvelope<{ item: RawCourse }>>(`${COURSES}/${id}/approve`);
+    unwrap(res);
+    return { message: res.message };
   },
 
   /** Delete moves the course to the Deleted tab */
-  remove(id: string): Promise<Course> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => change(id, c => ({ ...c, deletedOn: todayISO() })), undefined, 300);
+  async remove(id: string): Promise<MutationResult> {
+    const res = await Api.delete<ApiEnvelope<{ item: RawCourse }>>(`${COURSES}/${id}`);
+    unwrap(res);
+    return { message: res.message };
+  },
+
+  /** Bring a deleted course back */
+  async restore(id: string): Promise<MutationResult> {
+    const res = await Api.post<ApiEnvelope<{ item: RawCourse }>>(`${COURSES}/${id}/restore`);
+    unwrap(res);
+    return { message: res.message };
   },
 };

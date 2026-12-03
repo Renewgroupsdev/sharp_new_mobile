@@ -7,7 +7,7 @@ import { colors } from '../../../core/theme/colors';
 import { ScreenProps } from '../../../navigation/types';
 import { Routes } from '../../../navigation/routes';
 import { ScreenHeader } from '../../../shared/components';
-import { findMenuItem } from '../../dashboard/model/roleMenus';
+import { findInMenu, useMenu } from '../../dashboard/model/roleMenus';
 
 /**
  * Page opened from the side menu. Placeholder until each module is built:
@@ -16,7 +16,8 @@ import { findMenuItem } from '../../dashboard/model/roleMenus';
 const ModuleScreen = ({ route, navigation }: ScreenProps<typeof Routes.Module>) => {
   // Keep the content above the system navigation bar (3-button / gesture bar)
   const insets = useSafeAreaInsets();
-  const item = findMenuItem(route.params.key);
+  const menu = useMenu();
+  const item = findInMenu(menu, route.params.key);
   const title = item?.title ?? 'Module';
 
   return (

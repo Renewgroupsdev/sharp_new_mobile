@@ -1,75 +1,55 @@
-export type UserRole =
-  | 'super_admin'
-  | 'admin'
-  | 'ob'
-  | 'mentor'
-  | 'trainer'
-  | 'student'
-  | 'member'
-  | 'institution';
+/** Role key from the server (roles live in the database, so this is open) */
+export type UserRole = string;
 
-export type UserStatus = 'active' | 'suspended' | 'invited';
+export type UserStatus = string;
 
 export interface Option<T extends string = string> {
   value: T;
   label: string;
 }
 
-/** Display order = the role strip order */
-export const ROLES: Option<UserRole>[] = [
-  { value: 'super_admin', label: 'Super Admin' },
-  { value: 'admin', label: 'Admin' },
-  { value: 'ob', label: 'OB' },
-  { value: 'mentor', label: 'Mentor' },
-  { value: 'trainer', label: 'Trainer' },
-  { value: 'student', label: 'Student' },
-  { value: 'member', label: 'Member' },
-  { value: 'institution', label: 'Institution' },
-];
+/** Shown when a user has no batch */
+export const ALL_BATCHES = 'All batches';
 
-export const STATUSES: Option<UserStatus>[] = [
-  { value: 'active', label: 'Active' },
-  { value: 'suspended', label: 'Suspended' },
-  { value: 'invited', label: 'Invited' },
-];
+/** Row actions the server may allow on a user */
+export type UserAction = 'view' | 'edit' | 'suspend' | 'reset_password' | 'delete';
 
 export interface Institute {
   id: string;
   name: string;
-  /** Short code used in user IDs, e.g. FCM */
   code: string;
 }
 
-export const ALL_BATCHES = 'All batches';
-
 export interface ManagedUser {
   id: string;
-  /** e.g. "IN-FCM-2" */
+  /** e.g. "SH2026/FCM/0422" */
   code: string;
   name: string;
   username: string;
   email: string;
   mobile: string;
   role: UserRole;
+  roleLabel: string;
   instituteId: string | null;
+  /** Institute name ("" = none) */
+  institute: string;
   batch: string;
   status: UserStatus;
+  statusLabel: string;
   /** ISO date-time, null = never signed in */
   lastSignIn: string | null;
-  /** Profile (only for roles in PROFILE_ROLES; empty for the others) */
+  /** Profile (only for roles that have a profile; empty for the others) */
   specialists: string[];
   shortDescription: string;
   biography: string;
+  hasProfile: boolean;
+  /** What THIS user may do on THIS row, from the server */
+  actions: string[];
 }
-
-/** Only these roles have a public profile (Specialist, Short description, Biography) */
-export const PROFILE_ROLES: UserRole[] = ['ob', 'mentor', 'member', 'institution'];
-
-export const hasProfile = (role: UserRole | '') => role !== '' && PROFILE_ROLES.includes(role);
 
 /** What the Add / Edit form edits */
 export interface UserFormValues {
-  role: UserRole | '';
+  role: string;
   instituteId: string;
   batch: string;
   name: string;
@@ -85,9 +65,46 @@ export interface UserFormValues {
 
 export type UserFormErrors = Partial<Record<keyof UserFormValues, string>>;
 
-export const roleLabel = (role: UserRole) => ROLES.find(r => r.value === role)?.label ?? role;
+/** One field of the form schema (GET users/form) */
+export interface FormField {
+  key: string;
+  label: string;
+  type: string;
+  required?: boolean;
+  placeholder?: string | null;
+  options?: Option[];
+  visible_when?: Record<string, string[]> | null;
+  validation?: { min?: number | null; max?: number | null; pattern?: string | null } | null;
+}
 
-export const statusLabel = (s: UserStatus) => STATUSES.find(x => x.value === s)?.label ?? s;
+export interface FormSchema {
+  fields: FormField[];
+  values?: Record<string, unknown> | null;
+}
+
+/** Form-schema key -> form value key */
+export const FORM_KEYS: Record<string, keyof UserFormValues> = {
+  role: 'role',
+  institute_id: 'instituteId',
+  batch: 'batch',
+  name: 'name',
+  username: 'username',
+  password: 'password',
+  mobile: 'mobile',
+  email: 'email',
+  specialists: 'specialists',
+  short_description: 'shortDescription',
+  biography: 'biography',
+};
+
+export const hasAction = (u: { actions: string[] }, action: UserAction) => u.actions.includes(action);
+
+/** "super_admin" -> "Super Admin". Fallback only: the server sends the real label (role_label). */
+export const roleLabel = (role: string) =>
+  role
+    .split('_')
+    .map(w => (w ? w[0].toUpperCase() + w.slice(1) : w))
+    .join(' ');
 
 /** "Varun Kumar" -> "VK" */
 export const initialsOf = (name: string) =>

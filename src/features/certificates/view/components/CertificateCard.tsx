@@ -21,12 +21,12 @@ export const STATUS_TONE: Record<CertificateStatus, { bg: string; fg: string; la
   cancelled: { bg: '#EEF1F5', fg: colors.textSecondary, label: 'Cancelled' },
 };
 
-export const StatusPill = ({ status }: { status: CertificateStatus }) => {
-  const t = STATUS_TONE[status];
+export const StatusPill = ({ status, label }: { status: CertificateStatus; label?: string }) => {
+  const t = STATUS_TONE[status] ?? { bg: '#EEF1F5', fg: colors.textSecondary, label: String(status) };
   return (
     <View style={[styles.pill, { backgroundColor: t.bg }]}>
       <View style={[styles.dot, { backgroundColor: t.fg }]} />
-      <Text style={[styles.pillText, { color: t.fg }]}>{t.label}</Text>
+      <Text style={[styles.pillText, { color: t.fg }]}>{label || t.label}</Text>
     </View>
   );
 };
@@ -78,7 +78,9 @@ const CertificateCard = ({
   onDelete,
   onDownload,
   onCancel,
-}: Props) => (
+}: Props) => {
+  const has = (action: string) => c.actions.includes(action);
+  return (
   <View style={styles.card}>
     <View style={styles.top}>
       <View style={styles.avatar}>
@@ -92,7 +94,7 @@ const CertificateCard = ({
           {c.studentCode}
         </Text>
       </View>
-      <StatusPill status={c.status} />
+      <StatusPill status={c.status} label={c.statusLabel} />
     </View>
 
     <Text style={styles.course} numberOfLines={1}>
@@ -122,30 +124,34 @@ const CertificateCard = ({
 
     {busy ? (
       <ActivityIndicator color={colors.primary} style={styles.spinner} />
-    ) : c.status === 'pending' ? (
-      <>
-        <View style={styles.row}>
-          <Action Icon={CheckIcon} label="Approve" tone="green" onPress={() => onApprove(c)} />
-          <Action Icon={CloseIcon} label="Reject" tone="red" onPress={() => onReject(c)} />
-        </View>
-        <View style={styles.row}>
-          <Action Icon={ViewIcon} label="Preview" tone="blue" onPress={() => onPreview(c)} />
-          <Action Icon={TrashIcon} label="Delete" tone="red" onPress={() => onDelete(c)} />
-        </View>
-      </>
-    ) : c.status === 'issued' ? (
-      <View style={styles.row}>
-        <Action Icon={ViewIcon} label="View" tone="blue" onPress={() => onPreview(c)} />
-        <Action Icon={DownloadIcon} label="Download" tone="green" onPress={() => onDownload(c)} />
-        <Action Icon={BanIcon} label="Cancel" tone="red" onPress={() => onCancel(c)} />
-      </View>
     ) : (
-      <View style={styles.row}>
-        <Action Icon={TrashIcon} label="Delete" tone="red" onPress={() => onDelete(c)} />
-      </View>
+      <>
+        {has('approve') || has('reject') ? (
+          <View style={styles.row}>
+            {has('approve') ? (
+              <Action Icon={CheckIcon} label="Approve" tone="green" onPress={() => onApprove(c)} />
+            ) : null}
+            {has('reject') ? <Action Icon={CloseIcon} label="Reject" tone="red" onPress={() => onReject(c)} /> : null}
+          </View>
+        ) : null}
+        {has('preview') || has('view') || has('download') || has('cancel') || has('delete') ? (
+          <View style={styles.row}>
+            {has('preview') ? (
+              <Action Icon={ViewIcon} label="Preview" tone="blue" onPress={() => onPreview(c)} />
+            ) : null}
+            {has('view') ? <Action Icon={ViewIcon} label="View" tone="blue" onPress={() => onPreview(c)} /> : null}
+            {has('download') ? (
+              <Action Icon={DownloadIcon} label="Download" tone="green" onPress={() => onDownload(c)} />
+            ) : null}
+            {has('cancel') ? <Action Icon={BanIcon} label="Cancel" tone="red" onPress={() => onCancel(c)} /> : null}
+            {has('delete') ? <Action Icon={TrashIcon} label="Delete" tone="red" onPress={() => onDelete(c)} /> : null}
+          </View>
+        ) : null}
+      </>
     )}
   </View>
-);
+  );
+};
 
 const styles = StyleSheet.create({
   card: {

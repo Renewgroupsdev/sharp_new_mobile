@@ -1,104 +1,78 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { Linking } from 'react-native';
 
-import { toApiError } from '../../../core/api';
+import { filterLabel, filterOptions } from '../../../core/api';
 import { useApi } from '../../../core/hooks/useApi';
 import { NavigationService } from '../../../navigation/navigationRef';
 import { AppAlert } from '../../../shared/alert';
-import { Assignment, AssignmentStatus, STATUS_OPTIONS } from '../model/assignment.types';
+import { Assignment } from '../model/assignment.types';
+import { errorText } from '../service/mappers';
 import { AssignmentService } from '../service/assignmentService';
+import { useServerList } from './useServerList';
 
-const showError = (title: string, e: unknown) => AppAlert.show(title, toApiError(e).message);
+const showError = (title: string, e: unknown) => AppAlert.show(title, errorText(e));
 
-/** Assignment ViewModel: list, search + filters, stats, view details, delete, download document. */
+/** Tabs this screen can show. The server decides which of them appear (list response `tabs`). */
+export type AssignmentTab = 'list' | 'settings';
+const KNOWN_TABS: AssignmentTab[] = ['list', 'settings'];
+const FALLBACK_TABS = [
+  { key: 'list', label: 'List' },
+  { key: 'settings', label: 'Settings' },
+];
+
+/** Assignment ViewModel: server list (search + filters), view details, delete, download document. */
 export const useAssignmentViewModel = () => {
-  const listApi = useApi(AssignmentService.list);
-  const { execute, data, loading, error } = listApi;
+  const list = useServerList(AssignmentService.list);
+  const { reload } = list;
+  const detailApi = useApi(AssignmentService.detail);
+  const { execute: loadDetail } = detailApi;
 
-  const [items, setItems] = useState<Assignment[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<AssignmentStatus | 'all'>('all');
-  const [course, setCourse] = useState('all');
-  const [sheet, setSheet] = useState<'status' | 'course' | null>(null);
+  const [sheet, setSheet] = useState<string | null>(null);
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [studentsOfId, setStudentsOfId] = useState<string | null>(null);
-  const [tab, setTab] = useState<'list' | 'settings'>('list');
+  const [tab, setTab] = useState<AssignmentTab>('list');
 
+  // Students of the opened assignment come from the detail endpoint
   useEffect(() => {
-    execute();
-  }, [execute]);
-
-  useEffect(() => {
-    if (data) {
-      setItems(data);
+    if (studentsOfId) {
+      loadDetail(studentsOfId);
     }
-  }, [data]);
+  }, [studentsOfId, loadDetail]);
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await execute();
-    setRefreshing(false);
-  }, [execute]);
-
-  const courses = useMemo(() => Array.from(new Set(items.map(a => a.course))).sort(), [items]);
-
-  const stats = useMemo(
-    () => ({
-      total: items.length,
-      published: items.filter(a => a.status === 'published').length,
-      draft: items.filter(a => a.status === 'draft').length,
-      closed: items.filter(a => a.status === 'closed').length,
-    }),
-    [items],
+  const onDelete = useCallback(
+    (a: Assignment) => {
+      AppAlert.confirm({
+        title: 'Delete assignment?',
+        message: `${a.title} will be removed permanently.`,
+        confirmText: 'Delete',
+        destructive: true,
+        onConfirm: async () => {
+          setBusyId(a.id);
+          try {
+            const message = await AssignmentService.remove(a.id);
+            setViewingId(null);
+            await reload();
+            AppAlert.show('Deleted', message, undefined, { tone: 'success' });
+          } catch (e) {
+            showError('Could not delete', e);
+          } finally {
+            setBusyId(null);
+          }
+        },
+      });
+    },
+    [reload],
   );
-
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return items.filter(a => {
-      if (status !== 'all' && a.status !== status) {
-        return false;
-      }
-      if (course !== 'all' && a.course !== course) {
-        return false;
-      }
-      return !q || [a.title, a.id, a.course, a.module, a.topic].some(f => f.toLowerCase().includes(q));
-    });
-  }, [items, search, status, course]);
-
-  const hasFilters = search.trim() !== '' || status !== 'all' || course !== 'all';
-  const clearFilters = useCallback(() => {
-    setSearch('');
-    setStatus('all');
-    setCourse('all');
-  }, []);
-
-  const onDelete = useCallback((a: Assignment) => {
-    AppAlert.confirm({
-      title: 'Delete assignment?',
-      message: `${a.title} will be removed permanently.`,
-      confirmText: 'Delete',
-      destructive: true,
-      onConfirm: async () => {
-        setBusyId(a.id);
-        try {
-          await AssignmentService.remove(a.id);
-          setItems(list => list.filter(x => x.id !== a.id));
-          setViewingId(null);
-        } catch (e) {
-          showError('Could not delete', e);
-        } finally {
-          setBusyId(null);
-        }
-      },
-    });
-  }, []);
 
   const onDownload = useCallback(async (a: Assignment) => {
     setBusyId(a.id);
     try {
-      const { fileName } = await AssignmentService.download(a.id);
-      AppAlert.show('Download ready', `${fileName} is ready.`, undefined, { tone: 'success' });
+      const { url, message } = await AssignmentService.download(a.id);
+      if (url) {
+        await Linking.openURL(url);
+      }
+      AppAlert.show('Download ready', message, undefined, { tone: 'success' });
     } catch (e) {
       showError('Could not download', e);
     } finally {
@@ -106,46 +80,61 @@ export const useAssignmentViewModel = () => {
     }
   }, []);
 
+  const tabs = (list.tabs?.length ? list.tabs : FALLBACK_TABS).filter(t =>
+    KNOWN_TABS.includes(t.key as AssignmentTab),
+  );
+  const filters = list.filters;
+  const valueOf = (key: string) => list.values[key] ?? 'all';
+
   return {
-    assignments: filtered,
-    totalCount: items.length,
-    stats,
-    isInitialLoading: loading && !data && !refreshing,
-    errorMessage: !data && error ? error.message : null,
-    refreshing,
-    onRefresh,
-    onRetry: listApi.retry,
+    assignments: list.items,
+    total: list.total,
+    stats: list.stats,
+    capabilities: list.capabilities,
+    isInitialLoading: list.initialLoading,
+    errorMessage: list.errorMessage,
+    refreshing: list.refreshing,
+    onRefresh: list.onRefresh,
+    onRetry: list.retry,
     onBack: NavigationService.goBack,
 
-    search,
-    setSearch,
-    status,
-    setStatus: (v: string) => setStatus(v as AssignmentStatus | 'all'),
-    statusLabel: STATUS_OPTIONS.find(s => s.value === status)?.label ?? 'Status',
-    statusOptions: STATUS_OPTIONS,
-    course,
-    setCourse,
-    courseLabel: course === 'all' ? 'All courses' : course,
-    courseOptions: [{ value: 'all', label: 'All courses' }, ...courses.map(c => ({ value: c, label: c }))],
+    search: list.search,
+    setSearch: list.setSearch,
+    filters: (filters ?? []).filter(f => f.type === 'select'),
+    valueOf,
+    labelOf: (key: string) => filterLabel(filters, key, valueOf(key)),
+    optionsOf: (key: string) => filterOptions(filters, key),
+    setFilter: list.setFilter,
     sheet,
+    sheetTitle: filters?.find(f => f.key === sheet)?.label ?? '',
     openSheet: setSheet,
     closeSheet: () => setSheet(null),
-    hasFilters,
-    clearFilters,
+    hasFilters: list.hasFilters,
+    clearFilters: list.clear,
 
     busyId,
-    viewing: items.find(a => a.id === viewingId) ?? null,
+    viewing: list.items.find(a => a.id === viewingId) ?? null,
     onView: (a: Assignment) => setViewingId(a.id),
     closeView: () => setViewingId(null),
     onDelete,
     onDownload,
 
-    studentsOf: items.find(a => a.id === studentsOfId) ?? null,
+    studentsOf: list.items.find(a => a.id === studentsOfId) ?? null,
+    students: detailApi.data?.item.id === studentsOfId ? detailApi.data?.students ?? [] : [],
+    studentsLoading: detailApi.loading,
+    studentsError: detailApi.error?.message ?? null,
     onStudents: (a: Assignment) => setStudentsOfId(a.id),
     closeStudents: () => setStudentsOfId(null),
 
     tab,
-    setTab,
-    allAssignments: items,
+    setTab: (t: AssignmentTab) => {
+      if (t === 'settings') {
+        // The settings picker lists every assignment, not the filtered ones
+        list.clear();
+      }
+      setTab(t);
+    },
+    tabs,
+    allAssignments: list.items,
   };
 };

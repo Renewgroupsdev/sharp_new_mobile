@@ -1,164 +1,88 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
-import { toApiError } from '../../../core/api';
+import { filterLabel, filterOptions, TabDef } from '../../../core/api';
 import { useApi } from '../../../core/hooks/useApi';
 import { NavigationService } from '../../../navigation/navigationRef';
 import { AppAlert } from '../../../shared/alert';
-import {
-  Quiz,
-  QuizStatus,
-  GroupSummary,
-  Question,
-  QuestionType,
-  STATUS_OPTIONS,
-  TYPE_OPTIONS,
-} from '../model/quiz.types';
+import { useServerList } from '../../assignments/viewmodel/useServerList';
+import { errorText } from '../../assignments/service/mappers';
+import { Quiz, GroupSummary, Question } from '../model/quiz.types';
 import { QuizService } from '../service/quizService';
 
 export type QuizTab = 'list' | 'groups' | 'bank' | 'settings';
-export type QuizSheet = 'status' | 'course' | 'group' | 'type' | null;
 
-const showError = (title: string, e: unknown) => AppAlert.show(title, toApiError(e).message);
+const KNOWN_TABS: QuizTab[] = ['list', 'settings'];
+/** Used only when the server sent no `tabs` */
+const FALLBACK_TABS: TabDef[] = [
+  { key: 'list', label: 'List' },
+  { key: 'settings', label: 'Settings' },
+];
+
+const showError = (title: string, e: unknown) => AppAlert.show(title, errorText(e));
 
 /**
- * Quiz ViewModel: List / Groups / Bank tabs (view + delete). Every number
- * (marks, questions per group, groups in use) is worked out from the loaded data.
+ * Quiz ViewModel: List / Groups / Bank tabs (view + delete). Stats, filters, tabs, counts,
+ * marks, question counts and row buttons all come from the server; search and filters are sent as
+ * query params and the list reloads.
  */
 export const useQuizViewModel = () => {
-  const quizzesApi = useApi(QuizService.listQuizzes);
-  const groupsApi = useApi(QuizService.listGroups);
-  const questionsApi = useApi(QuizService.listQuestions);
-  const { execute: loadQuizzes, data: quizData } = quizzesApi;
-  const { execute: loadGroups, data: groupData } = groupsApi;
-  const { execute: loadQuestions, data: questionData } = questionsApi;
-
   const [tab, setTab] = useState<QuizTab>('list');
-  const [quizzes, setQuizzes] = useState<Quiz[]>([]);
-  const [groupList, setGroupList] = useState<{ id: string; name: string }[]>([]);
-  const [questions, setQuestions] = useState<Question[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
 
-  const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<QuizStatus | 'all'>('all');
-  const [course, setCourse] = useState('all');
-  const [group, setGroup] = useState('all');
-  const [type, setType] = useState<QuestionType | 'all'>('all');
-  const [sheet, setSheet] = useState<QuizSheet>(null);
+  const list = useServerList(QuizService.listQuizzes, tab === 'list' || tab === 'settings');
+  const groups = useServerList(QuizService.listGroups, tab === 'groups');
+  const bank = useServerList(QuizService.listQuestions, tab === 'bank');
+  const active = tab === 'groups' ? groups : tab === 'bank' ? bank : list;
 
+  const detailApi = useApi(QuizService.getQuiz);
+  const groupQuestionsApi = useApi(QuizService.listQuestions);
+  const { execute: loadDetail } = detailApi;
+  const { execute: loadGroupQuestions } = groupQuestionsApi;
+
+  const [sheet, setSheet] = useState<string | null>(null);
   const [quizId, setQuizId] = useState<string | null>(null);
   const [groupId, setGroupId] = useState<string | null>(null);
   const [questionId, setQuestionId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
-    loadQuizzes();
-    loadGroups();
-    loadQuestions();
-  }, [loadQuizzes, loadGroups, loadQuestions]);
+    if (quizId) {
+      loadDetail(quizId);
+    }
+  }, [quizId, loadDetail]);
 
   useEffect(() => {
-    if (quizData) {
-      setQuizzes(quizData);
+    if (groupId) {
+      loadGroupQuestions({ group: groupId });
     }
-  }, [quizData]);
-  useEffect(() => {
-    if (groupData) {
-      setGroupList(groupData);
-    }
-  }, [groupData]);
-  useEffect(() => {
-    if (questionData) {
-      setQuestions(questionData);
-    }
-  }, [questionData]);
+  }, [groupId, loadGroupQuestions]);
 
-  const onRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await Promise.all([loadQuizzes(), loadGroups(), loadQuestions()]);
-    setRefreshing(false);
-  }, [loadQuizzes, loadGroups, loadQuestions]);
-
-  const changeTab = useCallback((t: QuizTab) => {
-    setTab(t);
-    setSearch('');
-  }, []);
-
-  // ---- Derived numbers ----
-  const groups = useMemo<GroupSummary[]>(
-    () =>
-      groupList.map(g => ({
-        ...g,
-        questions: questions.filter(q => q.groupId === g.id).length,
-        marks: questions.filter(q => q.groupId === g.id).reduce((n, q) => n + q.marks, 0),
-        usedBy: quizzes.filter(a => a.groupIds.includes(g.id)).length,
-      })),
-    [groupList, questions, quizzes],
-  );
-
-  /** Total marks of a quiz = marks of every question in its groups */
-  const marksOf = useCallback(
-    (a: Quiz) =>
-      questions.filter(q => a.groupIds.includes(q.groupId)).reduce((n, q) => n + q.marks, 0),
-    [questions],
-  );
-  const questionCountOf = useCallback(
-    (a: Quiz) => questions.filter(q => a.groupIds.includes(q.groupId)).length,
-    [questions],
-  );
-
-  const stats = useMemo(
-    () => ({
-      total: quizzes.length,
-      published: quizzes.filter(a => a.status === 'published').length,
-      draft: quizzes.filter(a => a.status === 'draft').length,
-      closed: quizzes.filter(a => a.status === 'closed').length,
-    }),
-    [quizzes],
-  );
-
-  const courses = useMemo(() => Array.from(new Set(quizzes.map(a => a.course))).sort(), [quizzes]);
-
-  const q = search.trim().toLowerCase();
-  const matches = useCallback((fields: string[]) => !q || fields.some(f => f.toLowerCase().includes(q)), [q]);
-
-  const filteredQuizzes = useMemo(
-    () =>
-      quizzes.filter(
-        a =>
-          (status === 'all' || a.status === status) &&
-          (course === 'all' || a.course === course) &&
-          matches([a.title, a.id, a.course, a.module, a.topic]),
-      ),
-    [quizzes, status, course, matches],
-  );
-  const filteredGroups = useMemo(() => groups.filter(g => matches([g.name])), [groups, matches]);
-  const filteredQuestions = useMemo(
-    () =>
-      questions.filter(
-        qn =>
-          (group === 'all' || qn.groupId === group) &&
-          (type === 'all' || qn.type === type) &&
-          matches([qn.text, groupList.find(g => g.id === qn.groupId)?.name ?? '']),
-      ),
-    [questions, group, type, matches, groupList],
-  );
-
-  const groupName = useCallback(
-    (id: string) => groupList.find(g => g.id === id)?.name ?? '—',
-    [groupList],
+  const changeTab = useCallback(
+    (t: QuizTab) => {
+      if (t === 'settings') {
+        // The settings picker lists every quiz, not the filtered ones
+        list.clear();
+      }
+      setTab(t);
+    },
+    [list],
   );
 
   // ---- Delete ----
-  const run = useCallback(async (id: string, errorTitle: string, task: () => Promise<void>) => {
+  const run = useCallback(async (id: string, errorTitle: string, task: () => Promise<string>) => {
     setBusyId(id);
     try {
-      await task();
+      const message = await task();
+      AppAlert.show('Deleted', message, undefined, { tone: 'success' });
     } catch (e) {
       showError(errorTitle, e);
     } finally {
       setBusyId(null);
     }
   }, []);
+
+  const { reload: reloadList } = list;
+  const { reload: reloadGroups } = groups;
+  const { reload: reloadBank } = bank;
 
   const onDeleteQuiz = useCallback(
     (a: Quiz) =>
@@ -169,12 +93,13 @@ export const useQuizViewModel = () => {
         destructive: true,
         onConfirm: () =>
           run(a.id, 'Could not delete', async () => {
-            await QuizService.removeQuiz(a.id);
-            setQuizzes(list => list.filter(x => x.id !== a.id));
+            const message = await QuizService.removeQuiz(a.id);
             setQuizId(null);
+            await reloadList();
+            return message;
           }),
       }),
-    [run],
+    [run, reloadList],
   );
 
   const onDeleteGroup = useCallback(
@@ -186,13 +111,13 @@ export const useQuizViewModel = () => {
         destructive: true,
         onConfirm: () =>
           run(g.id, 'Could not delete', async () => {
-            await QuizService.removeGroup(g.id);
-            setGroupList(list => list.filter(x => x.id !== g.id));
-            setQuestions(list => list.filter(x => x.groupId !== g.id));
+            const message = await QuizService.removeGroup(g.id);
             setGroupId(null);
+            await reloadGroups();
+            return message;
           }),
       }),
-    [run],
+    [run, reloadGroups],
   );
 
   const onDeleteQuestion = useCallback(
@@ -204,67 +129,67 @@ export const useQuizViewModel = () => {
         destructive: true,
         onConfirm: () =>
           run(qn.id, 'Could not delete', async () => {
-            await QuizService.removeQuestion(qn.id);
-            setQuestions(list => list.filter(x => x.id !== qn.id));
+            const message = await QuizService.removeQuestion(qn.id);
             setQuestionId(null);
+            await reloadBank();
+            return message;
           }),
       }),
-    [run],
+    [run, reloadBank],
   );
 
-  const loading =
-    (quizzesApi.loading && !quizData) ||
-    (groupsApi.loading && !groupData) ||
-    (questionsApi.loading && !questionData);
+  const filters = (active.filters ?? []).filter(f => f.type === 'select');
+  const valueOf = (key: string) => active.values[key] ?? 'all';
+
+  const tabs: TabDef[] = (list.tabs?.length ? list.tabs : FALLBACK_TABS).filter(t =>
+    KNOWN_TABS.includes(t.key as QuizTab),
+  );
+
+  const viewingQuiz = list.items.find(a => a.id === quizId) ?? null;
+  const viewingGroup = groups.items.find(g => g.id === groupId) ?? null;
 
   return {
     tab,
     setTab: changeTab,
-    stats,
-    counts: { list: quizzes.length, groups: groups.length, bank: questions.length },
-    isInitialLoading: loading && !refreshing,
-    errorMessage: !quizData && quizzesApi.error ? quizzesApi.error.message : null,
-    refreshing,
-    onRefresh,
-    onRetry: quizzesApi.retry,
+    tabs,
+    stats: list.stats,
+    capabilities: list.capabilities,
+    isInitialLoading: active.initialLoading,
+    errorMessage: active.errorMessage,
+    refreshing: active.refreshing,
+    onRefresh: active.onRefresh,
+    onRetry: active.retry,
     onBack: NavigationService.goBack,
 
-    search,
-    setSearch,
-    quizzes: filteredQuizzes,
-    allQuizzes: quizzes,
-    groups: filteredGroups,
-    allGroups: groups,
-    questions: filteredQuestions,
-    allQuestions: questions,
-    marksOf,
-    questionCountOf,
-    groupName,
+    search: active.search,
+    setSearch: active.setSearch,
+    total: active.total,
+    quizzes: list.items,
+    allQuizzes: list.items,
+    groups: groups.items,
+    questions: bank.items,
 
-    status,
-    setStatus: (v: string) => setStatus(v as QuizStatus | 'all'),
-    statusLabel: STATUS_OPTIONS.find(s => s.value === status)?.label ?? 'Status',
-    statusOptions: STATUS_OPTIONS,
-    course,
-    setCourse,
-    courseLabel: course === 'all' ? 'All courses' : course,
-    courseOptions: [{ value: 'all', label: 'All courses' }, ...courses.map(c => ({ value: c, label: c }))],
-    group,
-    setGroup,
-    groupLabel: group === 'all' ? 'All groups' : groupName(group),
-    groupOptions: [{ value: 'all', label: 'All groups' }, ...groupList.map(g => ({ value: g.id, label: g.name }))],
-    type,
-    setType: (v: string) => setType(v as QuestionType | 'all'),
-    typeLabel: TYPE_OPTIONS.find(t => t.value === type)?.label ?? 'Type',
-    typeOptions: TYPE_OPTIONS,
+    filters,
+    valueOf,
+    labelOf: (key: string) => filterLabel(active.filters, key, valueOf(key)),
+    optionsOf: (key: string) => filterOptions(active.filters, key),
+    setFilter: active.setFilter,
     sheet,
+    sheetTitle: filters.find(f => f.key === sheet)?.label ?? '',
     openSheet: setSheet,
     closeSheet: () => setSheet(null),
+    hasFilters: active.hasFilters,
+    clearFilters: active.clear,
 
     busyId,
-    viewingQuiz: quizzes.find(a => a.id === quizId) ?? null,
-    viewingGroup: groups.find(g => g.id === groupId) ?? null,
-    viewingQuestion: questions.find(x => x.id === questionId) ?? null,
+    viewingQuiz,
+    viewingGroup,
+    viewingQuestion: bank.items.find(x => x.id === questionId) ?? null,
+    /** Groups and questions of the opened quiz (detail endpoint) */
+    quizDetail: detailApi.data?.item.id === quizId ? detailApi.data : null,
+    quizLoading: detailApi.loading,
+    groupQuestions: groupQuestionsApi.data?.items ?? [],
+    groupQuestionsLoading: groupQuestionsApi.loading,
     onViewQuiz: (a: Quiz) => setQuizId(a.id),
     onViewGroup: (g: GroupSummary) => setGroupId(g.id),
     onViewQuestion: (x: Question) => setQuestionId(x.id),

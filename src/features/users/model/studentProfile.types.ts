@@ -19,6 +19,12 @@ export interface LearningCourse {
   modules: LearningModule[];
 }
 
+/** Learning tab: courses plus the server's overview tiles */
+export interface LearningData {
+  courses: LearningCourse[];
+  stats: { key: string; label: string; value: number | string; icon: string; filled?: boolean }[];
+}
+
 export interface AttendanceDay {
   /** "YYYY-MM-DD" */
   date: string;
@@ -51,4 +57,6 @@ export interface StudentCertificate {
   issuedOn: string | null;
   /** Link the QR code points to (verify page of this certificate / course) */
   qrLink: string;
+  /** What the user may do with it, from the server ("download") */
+  actions: string[];
 }

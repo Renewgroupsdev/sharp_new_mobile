@@ -1,4 +1,4 @@
-import { LIMITS, PickedFile } from '../model/gallery.types';
+import { DEFAULT_LIMITS, PickedFile } from '../model/gallery.types';
 
 /**
  * THE ONE PLACE that opens the phone's photo / video library.
@@ -24,7 +24,7 @@ import { LIMITS, PickedFile } from '../model/gallery.types';
  *     );
  *   };
  *
- * File SIZE limits (GALLERY_UPLOAD in core/constants/appConstants.ts) are checked by the
+ * File SIZE limits (the server's capabilities.limits) are checked by the
  * upload form for every file, so they apply to whichever picker is used. Nothing else in
  * the Gallery changes.
  */
@@ -72,18 +72,20 @@ export const filterFormats = (raw: RawPicked[]): PickResult => {
  * too big, so the size errors can be seen. Sizes are worked out from the limits in
  * core/constants/appConstants.ts, so they stay right when you change those numbers.
  */
+const IMAGE_BYTES = DEFAULT_LIMITS.imageMb * 1024 * 1024;
+const VIDEO_BYTES = DEFAULT_LIMITS.videoMb * 1024 * 1024;
 let sampleCounter = 1;
 export const pickMedia = async (remaining: number): Promise<PickResult> => {
   const make = (n: number): PickedFile => {
     switch (n % 4) {
       case 1:
-        return { fileName: `photo_${n}.jpg`, type: 'photo', sizeBytes: LIMITS.imageBytes * 0.6 };
+        return { fileName: `photo_${n}.jpg`, type: 'photo', sizeBytes: IMAGE_BYTES * 0.6 };
       case 2:
-        return { fileName: `big_photo_${n}.jpg`, type: 'photo', sizeBytes: LIMITS.imageBytes * 1.5 };
+        return { fileName: `big_photo_${n}.jpg`, type: 'photo', sizeBytes: IMAGE_BYTES * 1.5 };
       case 3:
-        return { fileName: `clip_${n}.mp4`, type: 'video', sizeBytes: LIMITS.videoBytes * 0.75 };
+        return { fileName: `clip_${n}.mp4`, type: 'video', sizeBytes: VIDEO_BYTES * 0.75 };
       default:
-        return { fileName: `long_clip_${n}.mp4`, type: 'video', sizeBytes: LIMITS.videoBytes * 1.5 };
+        return { fileName: `long_clip_${n}.mp4`, type: 'video', sizeBytes: VIDEO_BYTES * 1.5 };
     }
   };
   const files = Array.from({ length: Math.min(4, remaining) }, () => make(sampleCounter++));

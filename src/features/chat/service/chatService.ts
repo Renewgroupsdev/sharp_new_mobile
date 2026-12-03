@@ -1,410 +1,363 @@
-import { ApiError } from '../../../core/api';
-import { roleLabel } from '../../users/model/user.types';
-import { INSTITUTES, UserService } from '../../users/service/userService';
+import { Api, ApiEnvelope, ApiError, cleanParams, ListData, unwrap, unwrapFull } from '../../../core/api';
+import { getSessionUser } from '../../login/model/sessionUser';
 import {
-  ChatEvent,
+  Attachment,
   ChatMessage,
   ChatPerson,
   Conversation,
   ConversationKind,
+  GroupScope,
   MessageDraft,
+  MessageType,
   ME,
+  RoomCapabilities,
 } from '../model/chat.types';
 
-/**
- * true  = in-memory sample chats + SIMULATED replies (no chat API yet)
- * false = real API. Replace each mock branch with an Api call:
- *           list / people     -> Api.get(ENDPOINTS.CHATS) / the user directory
- *           send              -> Api.post(`${ENDPOINTS.CHATS}/${id}/messages`, draft)  (multipart for files)
- *           pin / delete      -> Api.patch / Api.delete on the conversation or message
- *           createChannel     -> Api.post(ENDPOINTS.CHATS, { kind, title, memberIds })
- *           addMembers        -> Api.post(`${ENDPOINTS.CHATS}/${id}/members`, { ids })
- *           subscribe         -> connect a socket (WebSocket / Firebase / Pusher) and call
- *                                the listener with { type: 'message' | 'typing', ... }
- *         The store, screens and view models stay unchanged.
- */
-const USE_MOCK = true;
+// Paths WITHOUT the role prefix: the API client adds `{role_id}/`.
+const CONVERSATIONS = 'chat/conversations';
+const PEOPLE = 'chat/people';
+const PINNED = 'chat/pinned';
+const UPLOADS = 'uploads';
+const convPath = (id: string) => `${CONVERSATIONS}/${id}`;
+const messagesPath = (id: string) => `${convPath(id)}/messages`;
+const messagePath = (id: string, messageId: string) => `${messagesPath(id)}/${messageId}`;
+const membersPath = (id: string) => `${convPath(id)}/members`;
 
-type Listener = (e: ChatEvent) => void;
-const listeners = new Set<Listener>();
-const emit = (e: ChatEvent) => listeners.forEach(l => l(e));
+const PER_PAGE = 100;
+const MESSAGE_PAGE = 100;
+const UPLOAD_TIMEOUT = 120000;
 
-const minutesAgo = (m: number) => new Date(Date.now() - m * 60000).toISOString();
+interface RawAttachment {
+  name?: string | null;
+  size_bytes?: number | null;
+  url?: string | null;
+}
 
-let nextId = 1;
-const newId = (prefix: string) => `${prefix}${nextId++}`;
+interface RawMessage {
+  id: string | number;
+  conversation_id?: string | number | null;
+  sender_id?: string | number | null;
+  sender_name?: string | null;
+  type?: string | null;
+  text?: string | null;
+  attachment?: RawAttachment | null;
+  created_at?: string | null;
+  pinned?: boolean | null;
+  deleted?: boolean | null;
+  status?: string | null;
+  actions?: string[] | null;
+}
 
-const msg = (
-  conversationId: string,
-  senderId: string,
-  minutes: number,
-  part: Partial<ChatMessage> & { text?: string },
-): ChatMessage => ({
-  id: newId('m'),
-  conversationId,
-  senderId,
-  type: 'text',
-  text: '',
-  createdAt: minutesAgo(minutes),
-  pinned: false,
-  deleted: false,
-  status: senderId === ME ? 'read' : undefined,
-  ...part,
+interface RawConversation {
+  id: string | number;
+  kind?: string | null;
+  scope?: string | null;
+  title?: string | null;
+  created_by?: string | number | null;
+  member_ids?: (string | number)[] | null;
+  member_count?: number | null;
+  message_count?: number | null;
+  pinned?: boolean | null;
+  unread?: number | null;
+  last_message?: RawMessage | null;
+  actions?: string[] | null;
+}
+
+interface RawPerson {
+  id: string | number;
+  name?: string | null;
+  role_key?: string | null;
+  role_label?: string | null;
+  institute_id?: string | number | null;
+  institute_name?: string | null;
+  batch?: string | null;
+  code?: string | null;
+  last_seen?: string | null;
+}
+
+interface RawCapabilities {
+  send?: boolean;
+  mention?: boolean;
+  manage?: boolean;
+  delete_any?: boolean;
+}
+
+/** The logged-in user's id, as a string ('' when unknown) */
+const myId = () => {
+  const id = getSessionUser()?.id;
+  return id === undefined || id === null ? '' : String(id);
+};
+
+/** Own messages / own groups use the ME id inside the app */
+const personId = (raw: string | number | null | undefined) => {
+  const id = raw === undefined || raw === null ? '' : String(raw);
+  return id !== '' && id === myId() ? ME : id;
+};
+
+const MESSAGE_TYPES: MessageType[] = ['text', 'image', 'video', 'file'];
+const KINDS: ConversationKind[] = ['group', 'personal', 'announcement'];
+const SCOPES: GroupScope[] = ['org', 'course', 'custom'];
+
+const toAttachment = (a: RawAttachment | null | undefined): Attachment | undefined =>
+  a ? { name: a.name ?? 'File', sizeBytes: a.size_bytes ?? 0, uri: a.url ?? undefined } : undefined;
+
+const toMessage = (r: RawMessage, conversationId?: string): ChatMessage => {
+  const sender = personId(r.sender_id);
+  const type = (r.type ?? 'text') as MessageType;
+  return {
+    id: String(r.id),
+    conversationId: conversationId ?? String(r.conversation_id ?? ''),
+    senderId: sender,
+    senderName: r.sender_name ?? undefined,
+    type: MESSAGE_TYPES.includes(type) ? type : 'text',
+    text: r.text ?? '',
+    attachment: toAttachment(r.attachment),
+    createdAt: r.created_at ?? new Date().toISOString(),
+    pinned: !!r.pinned,
+    deleted: !!r.deleted,
+    status: sender === ME ? (r.status === 'read' ? 'read' : 'sent') : undefined,
+    actions: r.actions ?? [],
+  };
+};
+
+const toConversation = (r: RawConversation): Conversation => {
+  const id = String(r.id);
+  const kind = (r.kind ?? 'group') as ConversationKind;
+  const scope = (r.scope ?? 'custom') as GroupScope;
+  const me = myId();
+  const creator = r.created_by === undefined || r.created_by === null ? 'system' : personId(r.created_by);
+  return {
+    id,
+    kind: KINDS.includes(kind) ? kind : 'group',
+    scope: SCOPES.includes(scope) ? scope : 'custom',
+    title: r.title ?? '',
+    createdBy: creator === '' ? 'system' : creator,
+    memberIds: (r.member_ids ?? []).map(String).filter(m => m !== me),
+    pinned: !!r.pinned,
+    unread: r.unread ?? 0,
+    messages: r.last_message ? [toMessage(r.last_message, id)] : [],
+    actions: r.actions ?? [],
+    messageCount: r.message_count ?? undefined,
+  };
+};
+
+const toPerson = (r: RawPerson): ChatPerson => ({
+  id: String(r.id),
+  name: r.name ?? '',
+  roleKey: r.role_key ?? '',
+  roleLabel: r.role_label ?? r.role_key ?? '',
+  instituteId: r.institute_id === undefined || r.institute_id === null ? null : String(r.institute_id),
+  instituteName: r.institute_name ?? '',
+  batch: r.batch ?? '',
+  code: r.code ?? '',
+  lastSeen: r.last_seen ?? null,
 });
 
-// People ids are the user ids from features/users/service/userService.ts ('1'..'20')
-const ALL = Array.from({ length: 20 }, (_, i) => String(i + 1));
+const toCapabilities = (c: RawCapabilities | null | undefined): RoomCapabilities => ({
+  send: c?.send ?? true,
+  mention: c?.mention ?? true,
+  manage: !!c?.manage,
+  deleteAny: !!c?.delete_any,
+});
 
-let conversations: Conversation[] = [
-  {
-    id: 'c1',
-    kind: 'group',
-    title: 'Common Floor',
-    scope: 'org',
-    createdBy: 'system',
-    memberIds: ALL.slice(1, 20),
-    pinned: false,
-    unread: 2,
-    messages: [
-      msg('c1', '5', 600, { text: 'Good morning everyone. Please check the new timetable.', pinned: true }),
-      msg('c1', '8', 590, { text: 'Thanks Meena, noted.' }),
-      msg('c1', ME, 580, { text: 'Timetable is final from Monday.', status: 'read' }),
-      msg('c1', '12', 35, { type: 'image', text: 'Team lunch today', attachment: { name: 'team_lunch.jpg', sizeBytes: 1.6 * 1048576 } }),
-      msg('c1', '13', 20, { text: 'Looks great! 🙂' }),
-    ],
-  },
-  {
-    id: 'c2',
-    kind: 'group',
-    title: 'Mentor group',
-    scope: 'custom',
-    createdBy: '3',
-    memberIds: ['2', '3', '8', '9'],
-    pinned: true,
-    unread: 0,
-    messages: [
-      msg('c2', '2', 1500, { text: 'Weekly mentor sync is at 4 PM.', pinned: true }),
-      msg('c2', '9', 1490, { text: 'I will join late by 10 minutes.' }),
-      msg('c2', ME, 1480, { text: 'Fine. Please share the feedback sheet before the call.', status: 'read' }),
-    ],
-  },
-  {
-    id: 'c3',
-    kind: 'announcement',
-    title: 'All users',
-    scope: 'org',
-    createdBy: 'system',
-    memberIds: ALL,
-    pinned: false,
-    unread: 1,
-    messages: [
-      msg('c3', '3', 4000, { text: 'Welcome to SHARP Community! Use this space for official announcements.' }),
-      msg('c3', ME, 300, {
-        text: 'Annual Meet photos are now in the Gallery.',
-        pinned: true,
-        status: 'read',
-      }),
-      msg('c3', '3', 45, { text: 'Reminder: update your profile before 30 Nov.' }),
-    ],
-  },
-  {
-    id: 'c4',
-    kind: 'announcement',
-    title: 'Professional Communication Skills',
-    scope: 'course',
-    createdBy: 'system',
-    memberIds: ['10', '12', '13', '14', '15', '16'],
-    pinned: false,
-    unread: 0,
-    messages: [
-      msg('c4', ME, 2900, { text: 'Module 3 assignment is now open. Submit by Friday.', status: 'read' }),
-      msg('c4', ME, 2890, {
-        type: 'file',
-        text: '',
-        attachment: { name: 'Module3_Assignment.pdf', sizeBytes: 380 * 1024 },
-        status: 'read',
-      }),
-    ],
-  },
-  {
-    id: 'c5',
-    kind: 'personal',
-    scope: 'custom',
-    createdBy: ME,
-    title: '',
-    memberIds: ['2'],
-    pinned: false,
-    unread: 1,
-    messages: [
-      msg('c5', ME, 200, { text: 'Hi Dinesh, are you free for a quick call?', status: 'read' }),
-      msg('c5', '2', 190, { text: 'Yes, give me 10 minutes.' }),
-    ],
-  },
-  {
-    id: 'c6',
-    kind: 'group',
-    title: 'Test',
-    scope: 'course',
-    createdBy: 'system',
-    memberIds: ['3', '4', '5', '6', '12', '13', '14', '15', '16', '17', '18'],
-    pinned: false,
-    unread: 0,
-    messages: [
-      msg('c6', '3', 120, { text: '@Arun Kumar need to submit your assignment', pinned: true }),
-      msg('c6', '3', 118, {
-        type: 'image',
-        text: '',
-        attachment: { name: 'web-app-manifest-192x192.png', sizeBytes: 21 * 1024 },
-      }),
-      msg('c6', '3', 55, { text: '@Karthik meet me', pinned: true }),
-    ],
-  },
-  {
-    id: 'c7',
-    kind: 'group',
-    title: 'Professional Communication Skills',
-    scope: 'course',
-    createdBy: 'system',
-    memberIds: ['10', '11', '12', '13', '14', '15', '16', '17', '18', '19', '20'],
-    pinned: false,
-    unread: 0,
-    messages: [],
-  },
-];
-
-/** Fake network delay */
-const delay = <T>(value: () => T, ms = 250) =>
-  new Promise<T>((resolve, reject) => {
-    setTimeout(() => {
-      try {
-        resolve(value());
-      } catch (e) {
-        reject(e);
-      }
-    }, ms);
-  });
-
-const notReady = () => new ApiError('unknown', 'Chat API is not configured yet.');
-
-const find = (id: string) => {
-  const c = conversations.find(x => x.id === id);
-  if (!c) {
-    throw new ApiError('client', 'Conversation not found.', 404);
+/** React Native FormData part for a local file */
+const filePart = (a: Attachment, kind: string) => {
+  if (!a.uri) {
+    throw new ApiError('client', `${a.name} has no file path on the phone, so it cannot be uploaded.`, 422);
   }
-  return c;
+  return {
+    uri: a.uri,
+    name: a.name,
+    type: kind === 'image' ? 'image/jpeg' : kind === 'video' ? 'video/mp4' : 'application/octet-stream',
+  };
 };
 
-const replace = (c: Conversation) => {
-  conversations = conversations.map(x => (x.id === c.id ? c : x));
-  return c;
-};
+export interface ChatListResult {
+  conversations: Conversation[];
+  pinnedTotal: number | null;
+  capabilities: Record<string, boolean>;
+}
 
-const REPLIES = [
-  'Got it, thanks!',
-  'Okay, I will check and get back to you.',
-  'Sure, will do.',
-  'Thanks for letting me know.',
-  'Noted. See you then.',
-];
+export interface RoomResult {
+  conversation: Conversation;
+  members: ChatPerson[];
+  capabilities: RoomCapabilities;
+}
 
-/** SIMULATED reply: shows "typing…" and then a message from someone in the chat */
-const scheduleReply = (c: Conversation, hadAttachment: boolean) => {
-  if (!USE_MOCK || c.kind === 'announcement' || c.memberIds.length === 0) {
-    return;
-  }
-  const who = c.memberIds[Math.floor(Math.random() * c.memberIds.length)];
-  setTimeout(() => emit({ type: 'typing', conversationId: c.id, userId: who }), 700);
-  setTimeout(() => {
-    const live = conversations.find(x => x.id === c.id);
-    if (!live) {
-      return;
-    }
-    const reply = msg(c.id, who, 0, {
-      text: hadAttachment ? 'Received the file, thanks.' : REPLIES[Math.floor(Math.random() * REPLIES.length)],
-    });
-    replace({ ...live, unread: live.unread + 1, messages: [...live.messages, reply] });
-    emit({ type: 'message', message: reply });
-  }, 2800);
-};
+export interface PinnedResult {
+  conversationId: string;
+  message: ChatMessage;
+}
 
+/**
+ * Chat over the real API (docs/api/API_ENDPOINTS.md sections 22 to 25).
+ * No realtime yet: the store refreshes on pull-to-refresh and polls the open room every 10 s
+ * (GET .../messages?after=<last_id>). A socket can replace the polling later with no shape change.
+ */
 export const ChatService = {
-  list(): Promise<Conversation[]> {
-    return USE_MOCK ? delay(() => conversations.map(c => ({ ...c })), 500) : Promise.reject(notReady());
+  /** Chats with their last message. The app filters tabs / search locally (tabs come with the same data). */
+  async list(signal?: AbortSignal): Promise<ChatListResult> {
+    const data = unwrap(
+      await Api.get<ApiEnvelope<ListData<RawConversation>>>(CONVERSATIONS, {
+        signal,
+        params: { per_page: PER_PAGE },
+      }),
+    );
+    const pinned = data.stats?.find(s => s.key === 'pinned_total')?.value;
+    return {
+      conversations: (data.items ?? []).map(toConversation),
+      pinnedTotal: pinned === undefined ? null : Number(pinned),
+      capabilities: data.capabilities ?? {},
+    };
   },
 
-  /** The user directory, from User Management */
-  async people(): Promise<ChatPerson[]> {
-    if (!USE_MOCK) {
-      throw notReady();
-    }
-    const users = await UserService.list();
-    return users.map(u => ({
-      id: u.id,
-      name: u.name,
-      roleKey: u.role,
-      roleLabel: roleLabel(u.role),
-      instituteId: u.instituteId,
-      instituteName: INSTITUTES.find(i => i.id === u.instituteId)?.name ?? '',
-      batch: u.batch,
-      code: u.code,
-      lastSeen: u.lastSignIn,
-    }));
+  /** Admin screen rows: same chats, with the manage actions (rename, members, delete) */
+  async listManaged(signal?: AbortSignal): Promise<Conversation[]> {
+    const data = unwrap(
+      await Api.get<ApiEnvelope<ListData<RawConversation>>>(CONVERSATIONS, {
+        signal,
+        params: { manage: 1, per_page: PER_PAGE },
+      }),
+    );
+    return (data.items ?? []).map(toConversation);
   },
 
-  send(conversationId: string, draft: MessageDraft): Promise<ChatMessage> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
+  /** The user directory you can chat with */
+  async people(signal?: AbortSignal, search?: string): Promise<ChatPerson[]> {
+    const data = unwrap(
+      await Api.get<ApiEnvelope<ListData<RawPerson>>>(PEOPLE, {
+        signal,
+        params: cleanParams({ per_page: PER_PAGE, search: search?.trim() }),
+      }),
+    );
+    return (data.items ?? []).map(toPerson).filter(p => p.id !== myId());
+  },
+
+  /** One chat with its members and what I may do in it */
+  async room(id: string): Promise<RoomResult> {
+    const data = unwrap(
+      await Api.get<
+        ApiEnvelope<{ item: RawConversation; members?: RawPerson[]; capabilities?: RawCapabilities }>
+      >(convPath(id)),
+    );
+    return {
+      conversation: toConversation(data.item),
+      members: (data.members ?? []).map(toPerson).filter(p => p.id !== myId()),
+      capabilities: toCapabilities(data.capabilities),
+    };
+  },
+
+  /** Latest messages (oldest first). With `after`, only the ones newer than that message id. */
+  async messages(conversationId: string, after?: string, signal?: AbortSignal): Promise<ChatMessage[]> {
+    const data = unwrap(
+      await Api.get<ApiEnvelope<{ items: RawMessage[] }>>(messagesPath(conversationId), {
+        signal,
+        params: cleanParams({ limit: MESSAGE_PAGE, after }),
+      }),
+    );
+    return (data.items ?? [])
+      .map(m => toMessage(m, conversationId))
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  },
+
+  /** Pinned messages of one chat, or of every chat */
+  async pinned(conversationId?: string, signal?: AbortSignal): Promise<PinnedResult[]> {
+    const data = unwrap(
+      await Api.get<ApiEnvelope<{ items: { message: RawMessage; conversation?: { id: string | number } }[] }>>(
+        PINNED,
+        { signal, params: cleanParams({ conversation_id: conversationId }) },
+      ),
+    );
+    return (data.items ?? []).map(i => {
+      const cid = String(i.conversation?.id ?? i.message.conversation_id ?? conversationId ?? '');
+      return { conversationId: cid, message: toMessage(i.message, cid) };
+    });
+  },
+
+  /** Uploads the file first (when there is one), then posts the message with its id */
+  async send(conversationId: string, draft: MessageDraft): Promise<ChatMessage> {
+    let attachmentId: string | undefined;
+    if (draft.attachment) {
+      const kind = draft.type === 'file' ? 'document' : draft.type;
+      const body = new FormData();
+      body.append('file', filePart(draft.attachment, draft.type) as unknown as Blob);
+      body.append('type', kind);
+      const up = unwrap(
+        await Api.post<ApiEnvelope<{ id: string | number }>, FormData>(UPLOADS, body, {
+          headers: { 'Content-Type': 'multipart/form-data' },
+          timeout: UPLOAD_TIMEOUT,
+        }),
+      );
+      attachmentId = String(up.id);
     }
-    return delay(() => {
-      const c = find(conversationId);
-      const sent = msg(conversationId, ME, 0, {
+    const data = unwrap(
+      await Api.post<ApiEnvelope<{ item: RawMessage }>>(messagesPath(conversationId), {
         type: draft.type,
         text: draft.text,
-        attachment: draft.attachment,
-        status: 'sent',
-      });
-      replace({ ...c, messages: [...c.messages, sent] });
-      scheduleReply(c, !!draft.attachment);
-      return sent;
-    }, 200);
+        attachment_id: attachmentId,
+      }),
+    );
+    return toMessage(data.item, conversationId);
   },
 
-  setConversationPinned(id: string, pinned: boolean): Promise<void> {
-    return USE_MOCK
-      ? delay(() => {
-          replace({ ...find(id), pinned });
-        }, 100)
-      : Promise.reject(notReady());
+  async setConversationPinned(id: string, pinned: boolean): Promise<void> {
+    unwrapFull(await Api.post<ApiEnvelope<unknown>>(`${convPath(id)}/${pinned ? 'pin' : 'unpin'}`));
   },
 
-  setMessagePinned(conversationId: string, messageId: string, pinned: boolean): Promise<void> {
-    return USE_MOCK
-      ? delay(() => {
-          const c = find(conversationId);
-          replace({ ...c, messages: c.messages.map(m => (m.id === messageId ? { ...m, pinned } : m)) });
-        }, 100)
-      : Promise.reject(notReady());
+  async setMessagePinned(conversationId: string, messageId: string, pinned: boolean): Promise<void> {
+    unwrapFull(
+      await Api.post<ApiEnvelope<unknown>>(`${messagePath(conversationId, messageId)}/${pinned ? 'pin' : 'unpin'}`),
+    );
   },
 
-  deleteMessage(conversationId: string, messageId: string): Promise<void> {
-    return USE_MOCK
-      ? delay(() => {
-          const c = find(conversationId);
-          replace({
-            ...c,
-            messages: c.messages.map(m =>
-              m.id === messageId ? { ...m, deleted: true, text: '', attachment: undefined, pinned: false } : m,
-            ),
-          });
-        }, 100)
-      : Promise.reject(notReady());
+  async deleteMessage(conversationId: string, messageId: string): Promise<void> {
+    unwrapFull(await Api.delete<ApiEnvelope<unknown>>(messagePath(conversationId, messageId)));
   },
 
-  markRead(conversationId: string): Promise<void> {
-    return USE_MOCK
-      ? delay(() => {
-          replace({ ...find(conversationId), unread: 0 });
-        }, 50)
-      : Promise.reject(notReady());
+  async markRead(conversationId: string): Promise<void> {
+    unwrapFull(await Api.post<ApiEnvelope<{ unread: number }>>(`${convPath(conversationId)}/read`));
   },
 
-  /** Opens the personal chat with this person, creating it the first time */
-  openPersonal(userId: string): Promise<Conversation> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => {
-      const existing = conversations.find(c => c.kind === 'personal' && c.memberIds[0] === userId);
-      if (existing) {
-        return { ...existing };
-      }
-      const created: Conversation = {
-        id: newId('c'),
+  /** Personal chats are hidden in the app. The endpoint only documents group / announcement. */
+  async openPersonal(userId: string): Promise<Conversation> {
+    const data = unwrap(
+      await Api.post<ApiEnvelope<{ item: RawConversation }>>(CONVERSATIONS, {
         kind: 'personal',
-        scope: 'custom',
-        createdBy: ME,
-        title: '',
-        memberIds: [userId],
-        pinned: false,
-        unread: 0,
-        messages: [],
-      };
-      conversations = [created, ...conversations];
-      return { ...created };
-    }, 150);
+        member_ids: [userId],
+      }),
+    );
+    return toConversation(data.item);
   },
 
-  createChannel(kind: Exclude<ConversationKind, 'personal'>, title: string, memberIds: string[]): Promise<Conversation> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => {
-      const created: Conversation = {
-        id: newId('c'),
+  async createChannel(
+    kind: Exclude<ConversationKind, 'personal'>,
+    title: string,
+    memberIds: string[],
+  ): Promise<Conversation> {
+    const data = unwrap(
+      await Api.post<ApiEnvelope<{ item: RawConversation }>>(CONVERSATIONS, {
         kind,
-        // Groups made in the app are "custom"; org-wide and course groups are made by the system
-        scope: 'custom',
-        createdBy: ME,
         title: title.trim(),
-        memberIds,
-        pinned: false,
-        unread: 0,
-        messages: [],
-      };
-      conversations = [created, ...conversations];
-      return { ...created };
-    }, 300);
+        member_ids: memberIds,
+      }),
+    );
+    return toConversation(data.item);
   },
 
-  /**
-   * Removes one person from a group. Org-wide groups cannot be edited, and Admin / Super Admin /
-   * OB are in every group (the server must enforce this too).
-   */
+  /** The server refuses org-wide groups and locked roles (Admin, Super Admin, OB) with 403 */
   async removeMember(conversationId: string, userId: string): Promise<void> {
-    if (!USE_MOCK) {
-      throw notReady();
-    }
-    const c = find(conversationId);
-    if (c.scope === 'org') {
-      throw new ApiError('client', 'Everyone is in an org-wide group. It cannot be edited.', 403);
-    }
-    const user = (await UserService.list()).find(u => u.id === userId);
-    if (user && ['admin', 'super_admin', 'ob'].includes(user.role)) {
-      throw new ApiError('client', 'Admins, Super Admins and OBs are in every group.', 403);
-    }
-    await delay(() => {
-      replace({ ...find(conversationId), memberIds: find(conversationId).memberIds.filter(id => id !== userId) });
-    }, 200);
+    unwrapFull(await Api.delete<ApiEnvelope<unknown>>(`${membersPath(conversationId)}/${userId}`));
   },
 
-  /** Only custom groups can be renamed */
-  renameConversation(conversationId: string, title: string): Promise<void> {
-    return USE_MOCK
-      ? delay(() => {
-          const c = find(conversationId);
-          if (c.scope !== 'custom') {
-            throw new ApiError('client', 'Only custom groups can be renamed.', 403);
-          }
-          replace({ ...c, title: title.trim() });
-        }, 200)
-      : Promise.reject(notReady());
+  /** The server refuses non-custom groups with 403 */
+  async renameConversation(conversationId: string, title: string): Promise<void> {
+    unwrapFull(await Api.put<ApiEnvelope<unknown>>(convPath(conversationId), { title: title.trim() }));
   },
 
-  addMembers(conversationId: string, ids: string[]): Promise<Conversation> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => {
-      const c = find(conversationId);
-      return { ...replace({ ...c, memberIds: Array.from(new Set([...c.memberIds, ...ids])) }) };
-    }, 300);
-  },
-
-  /** Live updates (new messages, typing). Returns the unsubscribe function. */
-  subscribe(listener: Listener) {
-    listeners.add(listener);
-    return () => {
-      listeners.delete(listener);
-    };
+  async addMembers(conversationId: string, ids: string[]): Promise<Conversation> {
+    const data = unwrap(
+      await Api.post<ApiEnvelope<{ item: RawConversation }>>(membersPath(conversationId), { user_ids: ids }),
+    );
+    return toConversation(data.item);
   },
 };

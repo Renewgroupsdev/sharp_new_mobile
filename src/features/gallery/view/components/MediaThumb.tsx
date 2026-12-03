@@ -32,7 +32,7 @@ const MediaThumb = ({ type, uri, seed, badge = true, iconSize = 34, style }: Pro
   const isVideo = type === 'video';
   return (
     <View style={[styles.box, { backgroundColor: tintFor(seed) }, style]}>
-      {uri && !isVideo ? (
+      {uri ? (
         <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
       ) : isVideo ? (
         <PlayIcon color={colors.primary} size={iconSize + 6} strokeWidth={1.8} />

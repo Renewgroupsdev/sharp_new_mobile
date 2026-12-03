@@ -57,7 +57,7 @@ const InstituteDetailsSheet = ({ institute: i, batches, onClose, onEdit }: Props
             <View style={styles.codeTag}>
               <Text style={styles.codeTagText}>{i.code}</Text>
             </View>
-            <StatusPill status={i.status} />
+            <StatusPill status={i.status} label={i.statusLabel} />
           </View>
         </View>
 
@@ -92,7 +92,7 @@ const InstituteDetailsSheet = ({ institute: i, batches, onClose, onEdit }: Props
                 </Text>
                 <Text style={styles.batchDates}>{formatDateRange(b.startDate, b.endDate)}</Text>
               </View>
-              <BatchStatusPill status={b.status} />
+              <BatchStatusPill status={b.status} label={b.statusLabel} />
             </View>
           ))
         )}

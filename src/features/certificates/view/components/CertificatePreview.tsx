@@ -19,19 +19,19 @@ interface Props {
 
 /** Certificate preview sheet. Buttons depend on status: pending -> Reject / Approve, issued -> Cancel / Download. */
 const CertificatePreview = ({ certificate: c, onClose, onApprove, onReject, onDownload, onCancel }: Props) => {
+  const has = (action: string) => !!c?.actions.includes(action);
   let footer;
-  if (c?.status === 'pending') {
+  if (c && (has('reject') || has('approve') || has('cancel') || has('download'))) {
     footer = (
       <>
-        <AppButton title="Reject" variant="danger" onPress={() => onReject(c)} style={styles.flex} />
-        <AppButton title="Approve" onPress={() => onApprove(c)} style={styles.flex} />
-      </>
-    );
-  } else if (c?.status === 'issued') {
-    footer = (
-      <>
-        <AppButton title="Cancel" variant="outline" onPress={() => onCancel(c)} style={styles.flex} />
-        <AppButton title="Download" onPress={() => onDownload(c)} style={styles.flex} />
+        {has('reject') ? (
+          <AppButton title="Reject" variant="danger" onPress={() => onReject(c)} style={styles.flex} />
+        ) : null}
+        {has('cancel') ? (
+          <AppButton title="Cancel" variant="outline" onPress={() => onCancel(c)} style={styles.flex} />
+        ) : null}
+        {has('approve') ? <AppButton title="Approve" onPress={() => onApprove(c)} style={styles.flex} /> : null}
+        {has('download') ? <AppButton title="Download" onPress={() => onDownload(c)} style={styles.flex} /> : null}
       </>
     );
   }

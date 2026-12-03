@@ -1,12 +1,12 @@
 import React from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Pressable,
   RefreshControl,
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
@@ -14,29 +14,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '../../../core/theme/colors';
 import { formatDate } from '../../../core/utils/dateUtils';
-import { ScreenHeader, SelectSheet, StatTiles, StateView } from '../../../shared/components';
-import { ChevronDownIcon, CloseIcon, FilterIcon, LayersIcon, PlayIcon, SearchIcon } from '../../../shared/icons/ActionIcons';
+import { EmptyState, FilterButton, ScreenHeader, SearchBar, SelectSheet, StatTiles, StateView } from '../../../shared/components';
+import { FilterIcon } from '../../../shared/icons/ActionIcons';
 import { CourseIcon } from '../../../shared/icons/MenuIcons';
-import { CheckIcon } from '../../../shared/icons/ActionIcons';
 import { Course, CourseCategory } from '../model/course.types';
-import { CourseTab, useCourseManagementViewModel } from '../viewmodel/useCourseManagementViewModel';
+import { useCourseManagementViewModel } from '../viewmodel/useCourseManagementViewModel';
 import CourseCard, { Cover } from './components/CourseCard';
 import CourseDetailsSheet from './components/CourseDetailsSheet';
 import StudentsSheet from './components/StudentsSheet';
-
-const Filter = ({ label, active, icon, onPress }: { label: string; active: boolean; icon?: boolean; onPress: () => void }) => (
-  <Pressable
-    onPress={onPress}
-    accessibilityRole="button"
-    style={({ pressed }) => [styles.filter, active && styles.filterActive, pressed && styles.pressed]}
-  >
-    {icon ? <FilterIcon color={active ? colors.primary : colors.textSecondary} size={16} strokeWidth={2} /> : null}
-    <Text style={[styles.filterText, active && styles.filterTextActive]} numberOfLines={1}>
-      {label}
-    </Text>
-    <ChevronDownIcon color={active ? colors.primary : colors.textSecondary} size={16} />
-  </Pressable>
-);
 
 const CategoryRow = ({ item }: { item: CourseCategory }) => (
   <View style={styles.row}>
@@ -60,7 +45,15 @@ const CategoryRow = ({ item }: { item: CourseCategory }) => (
   </View>
 );
 
-const DeletedRow = ({ item }: { item: Course }) => (
+const DeletedRow = ({
+  item,
+  busy,
+  onRestore,
+}: {
+  item: Course;
+  busy: boolean;
+  onRestore: (c: Course) => void;
+}) => (
   <View style={styles.row}>
     <Cover course={item} size={44} />
     <View style={styles.flex}>
@@ -72,14 +65,20 @@ const DeletedRow = ({ item }: { item: Course }) => (
       </Text>
       <Text style={styles.rowSub}>Deleted on {formatDate(item.deletedOn)}</Text>
     </View>
+    {busy ? (
+      <ActivityIndicator color={colors.primary} />
+    ) : item.actions.includes('restore') ? (
+      <Pressable
+        onPress={() => onRestore(item)}
+        accessibilityRole="button"
+        accessibilityLabel="Restore"
+        style={({ pressed }) => [styles.activePill, pressed && styles.pressed]}
+      >
+        <Text style={styles.activeText}>Restore</Text>
+      </Pressable>
+    ) : null}
   </View>
 );
-
-const TABS: { key: CourseTab; label: string }[] = [
-  { key: 'courses', label: 'Courses' },
-  { key: 'categories', label: 'Categories' },
-  { key: 'deleted', label: 'Deleted' },
-];
 
 const CourseManagementScreen = () => {
   const vm = useCourseManagementViewModel();
@@ -87,41 +86,19 @@ const CourseManagementScreen = () => {
 
   const header = (
     <View style={styles.headerBlock}>
-      {vm.tab === 'courses' ? (
-        <StatTiles
-          items={[
-            { key: 'courses', Icon: CourseIcon, label: 'Courses', value: vm.stats.courses, filled: true },
-            { key: 'published', Icon: CheckIcon, label: 'Published', value: vm.stats.published },
-            { key: 'categories', Icon: LayersIcon, label: 'Categories', value: vm.stats.categories },
-            { key: 'lessons', Icon: PlayIcon, label: 'Lessons', value: vm.stats.lessons },
-          ]}
-        />
-      ) : null}
+      {vm.tab === 'courses' && vm.stats.length > 0 ? <StatTiles items={vm.stats} /> : null}
 
       <View style={styles.padded}>
-        <View style={styles.search}>
-          <SearchIcon color={colors.textMuted} size={18} />
-          <TextInput
-            value={vm.search}
-            onChangeText={vm.setSearch}
-            placeholder={vm.tab === 'courses' ? 'Search title, ID, mentor or category' : 'Search…'}
-            placeholderTextColor={colors.textMuted}
-            style={styles.searchInput}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-          />
-          {vm.search ? (
-            <Pressable onPress={() => vm.setSearch('')} hitSlop={8} accessibilityLabel="Clear search">
-              <CloseIcon color={colors.textMuted} size={16} strokeWidth={2.2} />
-            </Pressable>
-          ) : null}
-        </View>
+        <SearchBar value={vm.search} onChange={vm.setSearch} placeholder="Search…" />
 
-        {vm.tab === 'courses' ? (
+        {vm.tab === 'courses' && (vm.hasStatusFilter || vm.hasCategoryFilter) ? (
           <View style={styles.filterRow}>
-            <Filter icon label={vm.statusLabel} active={vm.status !== 'all'} onPress={() => vm.openSheet('status')} />
-            <Filter label={vm.categoryLabel} active={vm.category !== 'all'} onPress={() => vm.openSheet('category')} />
+            {vm.hasStatusFilter ? (
+              <FilterButton Icon={FilterIcon} label={vm.statusLabel} active={vm.status !== 'all'} onPress={() => vm.openSheet('status')} />
+            ) : null}
+            {vm.hasCategoryFilter ? (
+              <FilterButton label={vm.categoryLabel} active={vm.category !== 'all'} onPress={() => vm.openSheet('category')} />
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -130,13 +107,10 @@ const CourseManagementScreen = () => {
 
   const emptyText =
     vm.tab === 'deleted' ? 'No deleted courses.' : vm.tab === 'categories' ? 'No categories found.' : 'No courses match.';
-  const empty = (
-    <View style={styles.empty}>
-      <View style={styles.emptyCircle}>
-        <CourseIcon color={colors.onPrimary} size={28} />
-      </View>
-      <Text style={styles.emptyText}>{emptyText}</Text>
-    </View>
+  const empty = vm.listLoading ? (
+    <ActivityIndicator color={colors.primary} style={styles.loader} />
+  ) : (
+    <EmptyState Icon={CourseIcon} text={emptyText} />
   );
 
   const listProps = {
@@ -163,7 +137,7 @@ const CourseManagementScreen = () => {
 
       {/* Tabs */}
       <View style={styles.segment}>
-        {TABS.map(t => {
+        {vm.tabs.map(t => {
           const active = vm.tab === t.key;
           return (
             <Pressable
@@ -174,7 +148,8 @@ const CourseManagementScreen = () => {
               style={[styles.segmentItem, active && styles.segmentActive]}
             >
               <Text style={[styles.segmentText, active && styles.segmentTextActive]} numberOfLines={1}>
-                {t.label} ({vm.counts[t.key]})
+                {t.label}
+                {t.count != null ? ` (${t.count})` : ''}
               </Text>
             </Pressable>
           );
@@ -211,9 +186,11 @@ const CourseManagementScreen = () => {
       ) : (
         <FlatList
           key="deleted"
-          data={vm.deleted}
+          data={vm.courses}
           keyExtractor={c => c.id}
-          renderItem={({ item }) => <DeletedRow item={item} />}
+          renderItem={({ item }) => (
+            <DeletedRow item={item} busy={vm.busyId === item.id} onRestore={vm.onRestore} />
+          )}
           {...listProps}
         />
       )}
@@ -240,7 +217,13 @@ const CourseManagementScreen = () => {
         onApprove={vm.onApprove}
         onStudents={vm.onStudents}
       />
-      <StudentsSheet course={vm.studentsOf} onClose={vm.closeStudents} />
+      <StudentsSheet
+        course={vm.studentsOf}
+        students={vm.students}
+        loading={vm.studentsLoading}
+        error={vm.studentsError}
+        onClose={vm.closeStudents}
+      />
     </View>
   );
 };
@@ -252,6 +235,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   pressed: { opacity: 0.7 },
   list: { padding: 16, paddingBottom: 32, flexGrow: 1 },
+  loader: { marginTop: 32 },
   separator: { height: 12 },
   headerBlock: { gap: 12, marginBottom: 14, marginHorizontal: -16 },
   padded: { paddingHorizontal: 16, gap: 10 },
@@ -269,34 +253,7 @@ const styles = StyleSheet.create({
   segmentText: { fontSize: 13, fontWeight: '700', color: colors.textSecondary },
   segmentTextActive: { color: colors.primary },
 
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-  },
-  searchInput: { flex: 1, fontSize: 14.5, color: colors.text, paddingVertical: 0 },
   filterRow: { flexDirection: 'row', gap: 10 },
-  filter: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
-  },
-  filterActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
-  filterText: { flex: 1, fontSize: 13.5, fontWeight: '700', color: colors.text },
-  filterTextActive: { color: colors.primary },
 
   row: {
     flexDirection: 'row',
@@ -324,16 +281,6 @@ const styles = StyleSheet.create({
   inactivePill: { backgroundColor: '#EEF1F5' },
   inactiveText: { color: colors.textSecondary },
 
-  empty: { alignItems: 'center', paddingTop: 32, gap: 12 },
-  emptyCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyText: { fontSize: 14.5, color: colors.textSecondary },
 });
 
 export default CourseManagementScreen;

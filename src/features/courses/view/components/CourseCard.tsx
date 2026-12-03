@@ -13,7 +13,7 @@ export const STATUS_TONE: Record<CourseStatus, { bg: string; fg: string; label: 
 };
 
 export const StatusPill = ({ status }: { status: CourseStatus }) => {
-  const t = STATUS_TONE[status];
+  const t = STATUS_TONE[status] ?? { bg: '#EEF1F5', fg: colors.textSecondary, label: String(status) };
   return (
     <View style={[styles.pill, { backgroundColor: t.bg }]}>
       <View style={[styles.dot, { backgroundColor: t.fg }]} />
@@ -75,7 +75,7 @@ interface Props {
   onStudents: (c: Course) => void;
 }
 
-/** One course. Draft: View, Approve, Delete. Others: View, Delete. */
+/** One course. Buttons follow the row's `actions` from the server. */
 const CourseCard = ({ course: c, busy, onView, onApprove, onDelete, onStudents }: Props) => (
   <View style={styles.card}>
     <Pressable onPress={() => onView(c)} accessibilityRole="button" style={styles.top}>
@@ -98,7 +98,7 @@ const CourseCard = ({ course: c, busy, onView, onApprove, onDelete, onStudents }
     <View style={styles.chips}>
       <Chip text={`${c.delivery} · ${c.level}`} />
       <Chip text={`${c.durationHours} h`} />
-      <Chip text={`${c.chapters.length} ch · ${lessonCount(c)} lessons`} />
+      {c.chapters.length > 0 ? <Chip text={`${c.chapters.length} ch · ${lessonCount(c)} lessons`} /> : null}
       <Pressable
         onPress={() => onStudents(c)}
         accessibilityRole="button"
@@ -115,11 +115,15 @@ const CourseCard = ({ course: c, busy, onView, onApprove, onDelete, onStudents }
       <ActivityIndicator color={colors.primary} style={styles.spinner} />
     ) : (
       <View style={styles.row}>
-        <Action Icon={ViewIcon} label="View" tone="blue" onPress={() => onView(c)} />
-        {c.status === 'draft' ? (
+        {c.actions.includes('view') ? (
+          <Action Icon={ViewIcon} label="View" tone="blue" onPress={() => onView(c)} />
+        ) : null}
+        {c.actions.includes('approve') ? (
           <Action Icon={CheckIcon} label="Approve" tone="green" onPress={() => onApprove(c)} />
         ) : null}
-        <Action Icon={TrashIcon} label="Delete" tone="red" onPress={() => onDelete(c)} />
+        {c.actions.includes('delete') ? (
+          <Action Icon={TrashIcon} label="Delete" tone="red" onPress={() => onDelete(c)} />
+        ) : null}
       </View>
     )}
   </View>

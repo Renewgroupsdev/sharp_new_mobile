@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { KnownRole, useCurrentRole } from '../../../core/auth';
+import { useCurrentRole } from '../../../core/auth';
 import { useApi } from '../../../core/hooks/useApi';
 import { usePermissions } from '../../../core/permissions';
 import { NavigationService } from '../../../navigation/navigationRef';
@@ -10,34 +10,32 @@ import { useSessionUser } from '../../login/model/sessionUser';
 import { confirmLogout } from '../../login/service/confirmLogout';
 import { NotificationStore, useUnreadCount } from '../../notifications/model/notificationStore';
 import { greetingFor } from '../model/dashboard.types';
-import { findInMenu, findMenuItem, ROLE_MENUS, ROLE_QUICK_ACTIONS } from '../model/roleMenus';
+import { findInMenu, useMenu } from '../model/roleMenus';
 import { DashboardService } from '../service/dashboardService';
 
 /**
  * Dashboard ViewModel for EVERY role. The role decides the side menu, the quick actions
  * and the numbers; the screen only renders what this returns.
  */
-export const useRoleDashboardViewModel = () => {
+export const useRoleDashboardViewModel = ({ loadData = true }: { loadData?: boolean } = {}) => {
   const user = useSessionUser();
   const role = useCurrentRole();
   const granted = usePermissions();
-  const known = role.known as KnownRole | null;
+  const known = role.known;
 
   const dashboard = useApi(DashboardService.get);
   const { execute, data, loading, error } = dashboard;
   const [refreshing, setRefreshing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  const menu = useMemo(() => (known ? ROLE_MENUS[known] : []), [known]);
+  const menu = useMenu();
 
   const quickActions = useMemo(
     () =>
-      known
-        ? ROLE_QUICK_ACTIONS[known]
-            .map(key => findInMenu(menu, key) ?? findMenuItem(key))
-            .filter((i): i is NonNullable<typeof i> => !!i)
-        : [],
-    [known, menu],
+      (data?.quick_actions ?? [])
+        .map(key => findInMenu(menu, key))
+        .filter((i): i is NonNullable<typeof i> => !!i),
+    [data, menu],
   );
 
   const unreadCount = useUnreadCount();
@@ -46,19 +44,19 @@ export const useRoleDashboardViewModel = () => {
   }, []);
 
   useEffect(() => {
-    if (known) {
-      execute(known);
+    if (known && loadData) {
+      execute();
     }
-  }, [execute, known]);
+  }, [execute, known, loadData]);
 
   const onRefresh = useCallback(async () => {
-    if (!known) {
+    if (!known || !loadData) {
       return;
     }
     setRefreshing(true);
-    await execute(known);
+    await execute();
     setRefreshing(false);
-  }, [execute, known]);
+  }, [execute, known, loadData]);
 
   /** Open the screen of a module. A module not built yet opens the "Coming soon" page. */
   const openModule = useCallback(

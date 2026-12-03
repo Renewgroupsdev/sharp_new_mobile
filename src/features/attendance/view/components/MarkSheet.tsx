@@ -4,12 +4,16 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { colors } from '../../../../core/theme/colors';
 import { AppButton, BottomSheet } from '../../../../shared/components';
 import { CheckIcon, CloseIcon } from '../../../../shared/icons/ActionIcons';
-import { MarkValue, QUICK_REASONS } from '../../model/attendance.types';
+import { MarkValue } from '../../model/attendance.types';
 
 interface Props {
   visible: boolean;
   title: string;
   subtitle: string;
+  /** Choices this user may use (from the row's actions) */
+  allowed: MarkValue[];
+  /** Quick reasons from the server */
+  reasons: string[];
   saving: boolean;
   onSubmit: (value: MarkValue, remark: string) => void;
   onClose: () => void;
@@ -46,15 +50,16 @@ const Choice = ({
 };
 
 /** Manual mark sheet (single or bulk): Present / Absent, required remark, quick reasons */
-const MarkSheet = ({ visible, title, subtitle, saving, onSubmit, onClose }: Props) => {
+const MarkSheet = ({ visible, title, subtitle, allowed, reasons, saving, onSubmit, onClose }: Props) => {
   const [value, setValue] = useState<MarkValue>('present');
   const [remark, setRemark] = useState('');
 
   useEffect(() => {
     if (visible) {
-      setValue('present');
+      setValue(allowed[0] ?? 'present');
       setRemark('');
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible]);
 
   const canSubmit = remark.trim().length > 0 && !saving;
@@ -81,8 +86,9 @@ const MarkSheet = ({ visible, title, subtitle, saving, onSubmit, onClose }: Prop
         <Text style={styles.subtitle}>{subtitle}</Text>
 
         <View style={styles.choices}>
-          <Choice value="present" selected={value === 'present'} onPress={() => setValue('present')} />
-          <Choice value="absent" selected={value === 'absent'} onPress={() => setValue('absent')} />
+          {allowed.map(v => (
+            <Choice key={v} value={v} selected={value === v} onPress={() => setValue(v)} />
+          ))}
         </View>
 
         <Text style={styles.label}>
@@ -99,7 +105,7 @@ const MarkSheet = ({ visible, title, subtitle, saving, onSubmit, onClose }: Prop
         />
 
         <View style={styles.chips}>
-          {QUICK_REASONS.map(r => (
+          {reasons.map(r => (
             <Pressable
               key={r}
               onPress={() => setRemark(r)}

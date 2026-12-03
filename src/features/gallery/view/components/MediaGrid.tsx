@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { colors } from '../../../../core/theme/colors';
 import { EditIcon, TrashIcon } from '../../../../shared/icons/ActionIcons';
 import { IconProps } from '../../../../shared/icons/HeaderIcons';
-import { GalleryItem } from '../../model/gallery.types';
+import { allows, GalleryItem } from '../../model/gallery.types';
 import MediaThumb from './MediaThumb';
 
 /** At most this many tiles show on the list; the rest are behind "Show all" */
@@ -92,7 +92,7 @@ const Tile = ({ item, height, busy, moreCount, onPress, onEdit, onDelete }: Tile
   >
     <MediaThumb
       type={item.type}
-      uri={item.uri}
+      uri={item.thumbUri ?? (item.type === 'photo' ? item.uri : undefined)}
       seed={item.id}
       style={StyleSheet.absoluteFill}
     />
@@ -171,8 +171,8 @@ const MediaGrid = ({
                   busy={busyId === item.id}
                   moreCount={isLastShown ? hidden : undefined}
                   onPress={isLastShown && onShowAll ? onShowAll : () => onOpen(items.indexOf(item))}
-                  onEdit={canEdit && !isLastShown ? () => onEdit(item) : undefined}
-                  onDelete={canDelete && !isLastShown ? () => onDelete(item) : undefined}
+                  onEdit={allows(item.actions, 'rename', canEdit) && !isLastShown ? () => onEdit(item) : undefined}
+                  onDelete={allows(item.actions, 'delete', canDelete) && !isLastShown ? () => onDelete(item) : undefined}
                 />
               </View>
             );

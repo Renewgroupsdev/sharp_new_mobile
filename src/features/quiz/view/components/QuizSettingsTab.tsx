@@ -5,11 +5,9 @@ import { colors } from '../../../../core/theme/colors';
 import { AppButton, SelectSheet, StateView } from '../../../../shared/components';
 import { CheckIcon, ChevronDownIcon, ClockIcon, LayersIcon } from '../../../../shared/icons/ActionIcons';
 import { HelpCircleIcon } from '../../../../shared/icons/MenuIcons';
-import { ANSWER_SHEET_OPTIONS, SETTING_OPTIONS } from '../../../assignments/model/assignment.types';
-import { GroupSummary } from '../../model/quiz.types';
 import { useQuizSettingsViewModel } from '../../viewmodel/useQuizSettingsViewModel';
 
-type Props = { vm: ReturnType<typeof useQuizSettingsViewModel>; groups: GroupSummary[] };
+type Props = { vm: ReturnType<typeof useQuizSettingsViewModel> };
 
 const NumberBox = ({
   label,
@@ -46,7 +44,8 @@ const NumberBox = ({
 );
 
 /** Settings tab: pick a quiz, change its time, pass %, options, answer sheet and groups */
-const QuizSettingsTab = ({ vm, groups }: Props) => {
+const QuizSettingsTab = ({ vm }: Props) => {
+  const groups = vm.schema?.groups ?? [];
   if (!vm.selected) {
     return <Text style={styles.empty}>No quizzes to configure yet.</Text>;
   }
@@ -74,11 +73,11 @@ const QuizSettingsTab = ({ vm, groups }: Props) => {
       ) : (
         <>
           <NumberBox
-            label="Time per question (minutes)"
+            label={vm.schema?.timePerQuestion.label ?? 'Time per question (minutes)'}
             value={vm.timeText}
             onChange={vm.setTimeText}
             valid={vm.timeValid}
-            error="Enter a whole number from 1 to 999."
+            error={vm.timeError}
             prefix={<ClockIcon color={colors.textSecondary} size={18} />}
           />
           <NumberBox
@@ -86,28 +85,29 @@ const QuizSettingsTab = ({ vm, groups }: Props) => {
             value={vm.passText}
             onChange={vm.setPassText}
             valid={vm.passValid}
-            error="Enter a whole number from 1 to 100."
+            error={vm.passError}
             hint={`${vm.totalMarks} marks in total`}
             prefix={<Text style={styles.percent}>%</Text>}
           />
 
           <NumberBox
-            label="Questions per student"
+            label={vm.schema?.questionsPerStudent.label ?? 'Questions per student'}
             value={vm.perStudentText}
             onChange={vm.setPerStudentText}
             valid={vm.perStudentValid}
-            error="Enter a whole number from 0 to 999."
-            hint="0 gives everyone all questions. Otherwise each student gets a different random list of this many, spread across the question groups."
+            error={vm.perStudentError}
+            hint={vm.schema?.questionsPerStudent.hint}
             prefix={<LayersIcon color={colors.textSecondary} size={18} />}
           />
 
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Options</Text>
-            {SETTING_OPTIONS.map(o => (
+            {vm.schema?.switches.map(o => (
               <View key={o.key} style={styles.switchRow}>
                 <Text style={styles.switchLabel}>{o.label}</Text>
                 <Switch
-                  value={s[o.key]}
+                  value={!!s.switches[o.key]}
+                  disabled={!vm.canEdit}
                   onValueChange={() => vm.toggle(o.key)}
                   trackColor={{ false: colors.border, true: colors.primary }}
                   thumbColor="#FFFFFF"
@@ -120,7 +120,7 @@ const QuizSettingsTab = ({ vm, groups }: Props) => {
 
           <View style={styles.card}>
             <Text style={styles.cardTitle}>In the answer sheet</Text>
-            {ANSWER_SHEET_OPTIONS.map(o => {
+            {vm.schema?.answerSheet.map(o => {
               const on = s.answerSheet === o.value;
               return (
                 <Pressable

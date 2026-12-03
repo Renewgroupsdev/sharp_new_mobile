@@ -24,8 +24,7 @@ import {
 } from '../../../../shared/icons/ActionIcons';
 import { IconProps } from '../../../../shared/icons/HeaderIcons';
 import { CalendarIcon, InfoIcon, ShieldIcon } from '../../../../shared/icons/MenuIcons';
-import { GALLERY_UPLOAD } from '../../../../core/constants/appConstants';
-import { formatFileSize, GalleryEvent, SUPPORTED_FORMATS } from '../../model/gallery.types';
+import { formatFileSize, GalleryEvent } from '../../model/gallery.types';
 import { useUploadViewModel } from '../../viewmodel/useUploadViewModel';
 import MediaThumb from './MediaThumb';
 
@@ -33,7 +32,7 @@ interface Props {
   /** Add into this event, or null for a new one */
   event: GalleryEvent | null;
   onClose: () => void;
-  onUploaded: (event: GalleryEvent, added: number) => void;
+  onUploaded: (event: GalleryEvent, message: string) => void;
 }
 
 const Section = ({
@@ -161,7 +160,7 @@ const UploadModal = ({ event, onClose, onUploaded }: Props) => {
               >
                 <GalleryIcon color={colors.primary} size={44} strokeWidth={1.6} />
                 <Text style={styles.dropTitle}>Choose photos or videos</Text>
-                <Text style={styles.dropFormats}>Supported formats: {SUPPORTED_FORMATS}</Text>
+                <Text style={styles.dropFormats}>Supported formats: {vm.limits.formats}</Text>
                 <View style={styles.browse}>
                   {vm.picking ? (
                     <ActivityIndicator color={colors.onPrimary} size="small" />
@@ -171,8 +170,8 @@ const UploadModal = ({ event, onClose, onUploaded }: Props) => {
                   <Text style={styles.browseText}>Browse files</Text>
                 </View>
                 <Text style={styles.dropLimits}>
-                  Maximum {GALLERY_UPLOAD.MAX_FILES} files · Images {GALLERY_UPLOAD.MAX_IMAGE_MB} MB each ·
-                  Videos {GALLERY_UPLOAD.MAX_VIDEO_MB} MB each
+                  Maximum {vm.limits.maxFiles} files · Images {vm.limits.imageMb} MB each ·
+                  Videos {vm.limits.videoMb} MB each
                 </Text>
               </Pressable>
               {vm.errors.files ? <Text style={styles.errorText}>{vm.errors.files}</Text> : null}
@@ -209,7 +208,7 @@ const UploadModal = ({ event, onClose, onUploaded }: Props) => {
                     <View key={`${f.fileName}-${i}`} style={styles.fileRow}>
                       <MediaThumb
                         type={f.type}
-                        uri={f.uri}
+                        uri={f.type === 'photo' ? f.uri : undefined}
                         seed={f.fileName}
                         badge={false}
                         iconSize={20}

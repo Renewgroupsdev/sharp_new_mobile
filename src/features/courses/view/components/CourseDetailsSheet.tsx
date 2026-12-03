@@ -107,7 +107,7 @@ const CourseDetailsSheet = ({ course: c, onClose, onApprove, onStudents }: Props
       c ? (
         <>
           <AppButton title="Close" variant="outline" onPress={onClose} style={styles.flex} />
-          {c.status === 'draft' ? (
+          {c.actions.includes('approve') ? (
             <AppButton title="Approve" onPress={() => onApprove(c)} style={styles.flex} />
           ) : null}
         </>

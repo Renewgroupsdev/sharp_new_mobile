@@ -1,8 +1,9 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Keyboard } from 'react-native';
 
-import { toApiError } from '../../../core/api';
-import { Institute, InstituteFormErrors, InstituteFormValues, makeInstituteCode } from '../model/institute.types';
+import { fieldErrors, toApiError } from '../../../core/api';
+import { useApi } from '../../../core/hooks/useApi';
+import { Institute, InstituteFormErrors, InstituteFormValues } from '../model/institute.types';
 import { hasErrors, validateInstituteForm } from '../model/instituteValidation';
 import { InstituteService } from '../service/instituteService';
 
@@ -35,7 +36,7 @@ interface Args {
 }
 
 /** Create / Edit institute form: values, validation and submit */
-export const useInstituteFormViewModel = ({ mode, institute, existing, cities, onSaved }: Args) => {
+export const useInstituteFormViewModel = ({ mode, institute, cities, onSaved }: Args) => {
   const [values, setValues] = useState<InstituteFormValues>(() =>
     institute ? fromInstitute(institute) : EMPTY,
   );
@@ -44,7 +45,12 @@ export const useInstituteFormViewModel = ({ mode, institute, existing, cities, o
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
 
-  const others = useMemo(() => existing.filter(i => i.id !== institute?.id), [existing, institute]);
+  // Form schema (required / min / max rules) comes from the server
+  const { execute: loadSchema, data: schema } = useApi(InstituteService.form);
+  useEffect(() => {
+    loadSchema(institute?.id);
+  }, [loadSchema, institute?.id]);
+  const fields = useMemo(() => schema?.fields ?? [], [schema]);
 
   /** Change one field; after the first submit, re-check as the user types */
   const set = useCallback(
@@ -52,24 +58,22 @@ export const useInstituteFormViewModel = ({ mode, institute, existing, cities, o
       const next = { ...values, [key]: value };
       setValues(next);
       if (submitted) {
-        setErrors(validateInstituteForm(next, others));
+        setErrors(validateInstituteForm(next, fields));
       }
       setSaveError(null);
     },
-    [values, submitted, others],
+    [values, submitted, fields],
   );
 
-  // Edit keeps the saved code; add shows the code the server will generate
-  const code = institute
-    ? institute.code
-    : makeInstituteCode(values.name, existing.map(i => i.code));
+  // Edit shows the saved code; on add the server creates it
+  const code = institute?.code ?? '';
 
   const onSubmit = useCallback(async () => {
     if (saving) {
       return;
     }
     setSubmitted(true);
-    const e = validateInstituteForm(values, others);
+    const e = validateInstituteForm(values, fields);
     setErrors(e);
     if (hasErrors(e)) {
       return;
@@ -79,15 +83,16 @@ export const useInstituteFormViewModel = ({ mode, institute, existing, cities, o
     try {
       const saved =
         mode === 'add'
-          ? await InstituteService.create(values)
-          : await InstituteService.update(institute!.id, values);
-      onSaved(saved, mode);
+          ? await InstituteService.create(values, schema)
+          : await InstituteService.update(institute!.id, values, schema);
+      onSaved(saved.institute, mode);
     } catch (err) {
+      setErrors(prev => ({ ...prev, ...fieldErrors(err) }));
       setSaveError(toApiError(err).message);
     } finally {
       setSaving(false);
     }
-  }, [saving, values, others, mode, institute, onSaved]);
+  }, [saving, values, fields, schema, mode, institute, onSaved]);
 
   return {
     mode,

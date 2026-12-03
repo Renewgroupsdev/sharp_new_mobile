@@ -1,24 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { toApiError } from '../../../core/api';
 import { useApi } from '../../../core/hooks/useApi';
 import { AppAlert } from '../../../shared/alert';
-import { AnswerSheetMode, SETTING_OPTIONS } from '../../assignments/model/assignment.types';
-import { Assessment, AssessmentSettings, GroupSummary } from '../model/assessment.types';
+import { rangeMessage, wholeNumber } from '../../assignments/model/common.types';
+import { errorText } from '../../assignments/service/mappers';
+import { Assessment, AssessmentSettings } from '../model/assessment.types';
 import { AssessmentService } from '../service/assessmentService';
 
-type SwitchKey = (typeof SETTING_OPTIONS)[number]['key'];
-
-const wholeNumber = (text: string, min: number, max: number) => {
-  const n = Number.parseInt(text, 10);
-  return Number.isInteger(n) && n >= min && n <= max && String(n) === text.trim() ? n : null;
-};
+const PASS_RULE = { min: 1, max: 100 };
 
 /**
- * Settings tab ViewModel: loads the settings of the chosen assessment (nothing hard-coded),
- * edits a draft and saves it back. Pass % and the time box are validated.
+ * Settings tab ViewModel: loads the settings of the chosen assessment. Values AND everything the tab
+ * shows (switches, answer-sheet options, time limits, groups with marks) come from the server.
  */
-export const useAssessmentSettingsViewModel = (assessments: Assessment[], groups: GroupSummary[]) => {
+export const useAssessmentSettingsViewModel = (assessments: Assessment[], canEdit: boolean) => {
   const api = useApi(AssessmentService.getSettings);
   const { execute, data, loading, error } = api;
 
@@ -46,14 +41,16 @@ export const useAssessmentSettingsViewModel = (assessments: Assessment[], groups
 
   useEffect(() => {
     if (data) {
-      setDraft(data);
-      setTimeText(String(data.timePerQuestion));
-      setPassText(String(data.passPercent));
+      setDraft(data.values);
+      setTimeText(String(data.values.timePerQuestion));
+      setPassText(String(data.values.passPercent));
     }
   }, [data]);
 
-  const minutes = wholeNumber(timeText, 1, 999);
-  const pass = wholeNumber(passText, 1, 100);
+  const schema = data?.schema ?? null;
+  const timeRule = schema?.timePerQuestion ?? { min: 1, max: 999, label: '' };
+  const minutes = wholeNumber(timeText, timeRule.min, timeRule.max);
+  const pass = wholeNumber(passText, PASS_RULE.min, PASS_RULE.max);
   const valid = minutes !== null && pass !== null;
 
   const current = useMemo(
@@ -61,13 +58,12 @@ export const useAssessmentSettingsViewModel = (assessments: Assessment[], groups
       draft && valid ? { ...draft, timePerQuestion: minutes as number, passPercent: pass as number } : draft,
     [draft, valid, minutes, pass],
   );
-  const dirty = !!data && !!current && JSON.stringify(current) !== JSON.stringify(data);
+  const dirty = !!data && !!current && JSON.stringify(current) !== JSON.stringify(data.values);
 
-  const toggle = useCallback((key: SwitchKey) => setDraft(d => (d ? { ...d, [key]: !d[key] } : d)), []);
-  const setAnswerSheet = useCallback(
-    (mode: AnswerSheetMode) => setDraft(d => (d ? { ...d, answerSheet: mode } : d)),
-    [],
-  );
+  const toggle = useCallback((key: string) => {
+    setDraft(d => (d ? { ...d, switches: { ...d.switches, [key]: !d.switches[key] } } : d));
+  }, []);
+  const setAnswerSheet = useCallback((mode: string) => setDraft(d => (d ? { ...d, answerSheet: mode } : d)), []);
   const toggleGroup = useCallback(
     (id: string) =>
       setDraft(d =>
@@ -78,11 +74,15 @@ export const useAssessmentSettingsViewModel = (assessments: Assessment[], groups
     [],
   );
 
-  /** Total marks of the groups ticked in the draft */
-  const totalMarks = useMemo(
-    () => groups.filter(g => draft?.groupIds.includes(g.id)).reduce((n, g) => n + g.marks, 0),
-    [groups, draft],
-  );
+  /** Total marks of the ticked groups (each group's `marks` comes from the API) */
+  const totalMarks = useMemo(() => {
+    if (!schema) {
+      return 0;
+    }
+    return schema.groups.length > 0
+      ? schema.groups.filter(g => draft?.groupIds.includes(g.id)).reduce((n, g) => n + g.marks, 0)
+      : schema.totalMarks;
+  }, [schema, draft]);
 
   const onSave = useCallback(async () => {
     if (!selectedId || !current || !valid) {
@@ -90,12 +90,11 @@ export const useAssessmentSettingsViewModel = (assessments: Assessment[], groups
     }
     setSaving(true);
     try {
-      const saved = await AssessmentService.saveSettings(selectedId, current);
-      setDraft(saved);
+      const message = await AssessmentService.saveSettings(selectedId, current);
       await execute(selectedId);
-      AppAlert.show('Settings saved', 'The assessment settings were updated.', undefined, { tone: 'success' });
+      AppAlert.show('Settings saved', message, undefined, { tone: 'success' });
     } catch (e) {
-      AppAlert.show('Could not save', toApiError(e).message);
+      AppAlert.show('Could not save', errorText(e));
     } finally {
       setSaving(false);
     }
@@ -114,12 +113,16 @@ export const useAssessmentSettingsViewModel = (assessments: Assessment[], groups
     errorMessage: !draft && error ? error.message : null,
     retry: api.retry,
     settings: draft,
+    schema,
+    canEdit,
     timeText,
     setTimeText,
     timeValid: minutes !== null,
+    timeError: rangeMessage(timeRule),
     passText,
     setPassText,
     passValid: pass !== null,
+    passError: rangeMessage(PASS_RULE),
     totalMarks,
     toggle,
     setAnswerSheet,

@@ -1,136 +1,133 @@
-import { ApiError } from '../../../core/api';
 import {
-  Institute,
-  InstituteFormValues,
-  InstituteStatus,
-  makeInstituteCode,
-} from '../model/institute.types';
+  Api,
+  ApiEnvelope,
+  cleanParams,
+  FilterDef,
+  ListData,
+  StatDef,
+  unwrap,
+  unwrapFull,
+} from '../../../core/api';
+import { FormSchema, Institute, InstituteFormValues } from '../model/institute.types';
 
-/**
- * true  = sample data kept in memory (no institute API yet)
- * false = real API. Replace each mock branch below with an Api call, e.g.
- *           list    -> Api.get(ENDPOINTS.INSTITUTES)
- *           create  -> Api.post(ENDPOINTS.INSTITUTES, values)
- *           update  -> Api.put(`${ENDPOINTS.INSTITUTES}/${id}`, values)
- *           remove  -> Api.delete(`${ENDPOINTS.INSTITUTES}/${id}`)
- *         and map the server's fields to `Institute`. Screens and view models stay unchanged.
- */
-const USE_MOCK = true;
+// Paths WITHOUT the role prefix: the API client adds `{role_id}/`.
+const INSTITUTES = 'institutes';
+const INSTITUTES_FORM = `${INSTITUTES}/form`;
+const institutePath = (id: string) => `${INSTITUTES}/${id}`;
 
-type Seed = [string, string, string, string, string, InstituteStatus, number];
+/** Until pagination is built the app asks for everything (docs: per_page=100) */
+const PER_PAGE = 100;
 
-// name, city, principal, phone, email, status, students
-const SEED: Seed[] = [
-  ['Fatima College', 'Madurai', 'Dr. Mary Josephine', '+91 452 2300001', 'principal@fatima.edu', 'active', 1],
-  ['Thiagarajar College', 'Madurai', 'Dr. S. Karthikeyan', '+91 452 2300002', 'principal@tcollege.edu', 'active', 1],
-  ['Lady Doak College', 'Madurai', 'Dr. Grace Priya', '+91 452 2300003', 'principal@ladydoak.edu', 'active', 1],
-  ['American College', 'Madurai', 'Dr. Ken Jos', '+91 98430 00007', 'principal@americancollege.edu', 'active', 1],
-  ['Madurai Kamaraj University', 'Madurai', 'Prof. R. Venkatesh', '+91 452 2300005', 'registrar@mku.edu', 'active', 1],
-  ['Velammal Engineering College', 'Chennai', 'Dr. A. Lakshmi', '+91 44 2300006', 'principal@velammal.edu', 'inactive', 0],
-];
+interface RawInstitute {
+  id: string | number;
+  code?: string | null;
+  name?: string | null;
+  city?: string | null;
+  principal?: string | null;
+  phone?: string | null;
+  email?: string | null;
+  status?: string | null;
+  status_label?: string | null;
+  students?: number | null;
+  actions?: string[] | null;
+}
 
-let nextId = 1;
-let institutes: Institute[] = [];
-SEED.forEach(([name, city, principal, phone, email, status, students]) => {
-  institutes.push({
-    id: String(nextId++),
-    code: makeInstituteCode(name, institutes.map(i => i.code)),
-    name,
-    city,
-    principal,
-    phone,
-    email,
-    status,
-    students,
-  });
+const toInstitute = (r: RawInstitute): Institute => ({
+  id: String(r.id),
+  code: r.code ?? '',
+  name: r.name ?? '',
+  city: r.city ?? '',
+  principal: r.principal ?? '',
+  phone: r.phone ?? '',
+  email: r.email ?? '',
+  status: r.status ?? '',
+  statusLabel: r.status_label ?? r.status ?? '',
+  students: r.students ?? 0,
+  actions: r.actions ?? [],
 });
 
-/** Fake network delay that still respects cancel */
-const delay = <T>(value: () => T, signal?: AbortSignal, ms = 450) =>
-  new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      try {
-        resolve(value());
-      } catch (e) {
-        reject(e);
-      }
-    }, ms);
-    signal?.addEventListener('abort', () => {
-      clearTimeout(timer);
-      reject(new ApiError('cancelled', 'Request cancelled.'));
-    });
-  });
+export interface InstituteQuery {
+  search?: string;
+  /** Server filter keys: status, city */
+  filters?: Record<string, string>;
+}
 
-const notReady = () => new ApiError('unknown', 'Institute API is not configured yet.');
+export interface InstituteListResult {
+  institutes: Institute[];
+  stats: StatDef[];
+  filters: FilterDef[];
+  capabilities: Record<string, boolean>;
+  total: number;
+}
 
-const findOrThrow = (id: string) => {
-  const found = institutes.find(i => i.id === id);
-  if (!found) {
-    throw new ApiError('client', 'Institute not found.', 404);
-  }
-  return found;
+export interface InstituteWrite {
+  institute: Institute;
+  message: string;
+}
+
+const toBody = (v: InstituteFormValues, schema: FormSchema | null) => {
+  const allowed = schema ? new Set(schema.fields.map(f => f.key)) : null;
+  const all: Record<string, unknown> = {
+    name: v.name.trim(),
+    city: v.city.trim(),
+    principal: v.principal.trim(),
+    phone: v.phone.trim(),
+    email: v.email.trim(),
+    active: v.active,
+  };
+  return Object.fromEntries(Object.entries(all).filter(([k]) => !allowed || allowed.has(k)));
 };
 
-const fromForm = (v: InstituteFormValues) => ({
-  name: v.name.trim(),
-  city: v.city.trim(),
-  principal: v.principal.trim(),
-  phone: v.phone.trim(),
-  email: v.email.trim(),
-  status: (v.active ? 'active' : 'inactive') as InstituteStatus,
-});
-
 export const InstituteService = {
-  /** signal first, so it works directly with useApi() */
-  list(signal?: AbortSignal): Promise<Institute[]> {
-    return USE_MOCK ? delay(() => [...institutes], signal, 600) : Promise.reject(notReady());
+  /** List screen: rows, stats tiles, filters (with options), capabilities. Search / filters go in the query. */
+  async query(signal: AbortSignal | undefined, q: InstituteQuery = {}): Promise<InstituteListResult> {
+    const res = await Api.get<ApiEnvelope<ListData<RawInstitute>>>(INSTITUTES, {
+      signal,
+      params: cleanParams({ page: 1, per_page: PER_PAGE, search: q.search?.trim(), ...q.filters }),
+    });
+    const { data, meta } = unwrapFull(res);
+    return {
+      institutes: (data.items ?? []).map(toInstitute),
+      stats: data.stats ?? [],
+      filters: data.filters ?? [],
+      capabilities: data.capabilities ?? {},
+      total: meta?.pagination?.total ?? data.items?.length ?? 0,
+    };
   },
 
-  create(values: InstituteFormValues): Promise<Institute> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => {
-      const created: Institute = {
-        id: String(nextId++),
-        code: makeInstituteCode(values.name, institutes.map(i => i.code)),
-        students: 0,
-        ...fromForm(values),
-      };
-      institutes = [created, ...institutes];
-      return created;
-    });
+  /** All institutes, no filters */
+  async list(signal?: AbortSignal): Promise<Institute[]> {
+    return (await InstituteService.query(signal)).institutes;
+  },
+
+  /** Form schema: fields (name, city, principal, phone, email, active) and `values` when editing */
+  async form(signal: AbortSignal | undefined, id?: string): Promise<FormSchema> {
+    const data = unwrap(
+      await Api.get<ApiEnvelope<FormSchema>>(INSTITUTES_FORM, { signal, params: cleanParams({ id }) }),
+    );
+    return { fields: data.fields ?? [], values: data.values ?? null };
+  },
+
+  async create(values: InstituteFormValues, schema: FormSchema | null): Promise<InstituteWrite> {
+    const { data, message } = unwrapFull(
+      await Api.post<ApiEnvelope<{ item: RawInstitute }>>(INSTITUTES, toBody(values, schema)),
+    );
+    return { institute: toInstitute(data.item), message };
   },
 
   /** The code never changes after creation (student IDs are built from it) */
-  update(id: string, values: InstituteFormValues): Promise<Institute> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => {
-      const updated: Institute = { ...findOrThrow(id), ...fromForm(values) };
-      institutes = institutes.map(i => (i.id === id ? updated : i));
-      return updated;
-    });
+  async update(id: string, values: InstituteFormValues, schema: FormSchema | null): Promise<InstituteWrite> {
+    const { data, message } = unwrapFull(
+      await Api.put<ApiEnvelope<{ item: RawInstitute }>>(institutePath(id), toBody(values, schema)),
+    );
+    return { institute: toInstitute(data.item), message };
   },
 
-  remove(id: string): Promise<void> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(
-      () => {
-        const target = findOrThrow(id);
-        if (target.students > 0) {
-          throw new ApiError(
-            'client',
-            `${target.name} has ${target.students} enrolled student${target.students > 1 ? 's' : ''}. Mark it inactive instead of deleting.`,
-          );
-        }
-        institutes = institutes.filter(i => i.id !== id);
-      },
-      undefined,
-      300,
+  /** 409 when students are still enrolled: the server message explains */
+  async remove(id: string): Promise<string> {
+    const { message } = unwrapFull(
+      await Api.delete<ApiEnvelope<{ id: string; deleted: boolean }>>(institutePath(id)),
     );
+    return message;
   },
 };

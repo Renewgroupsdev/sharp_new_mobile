@@ -15,12 +15,14 @@ export class Endpoints {
   /* ---------- Auth ---------- */
   static readonly LOGIN = 'auth/login'; //   POST
   static readonly LOGOUT = 'auth/logout'; // POST
+  static readonly REFRESH = 'auth/refresh'; // POST
+  static readonly BOOTSTRAP = 'auth/bootstrap'; // GET (user, permissions, menu, nav of the token's role)
 
   /* ---------- Profile ---------- */
   static readonly PROFILE = 'profile'; //    GET
 
-  /* ---------- Admin ---------- */
-  static readonly ADMIN_DASHBOARD = 'admin/dashboard'; // GET (path not confirmed yet)
+  /* ---------- Dashboard (the server builds it for the role) ---------- */
+  static readonly DASHBOARD = 'dashboard'; // GET
 }
 
 export const ENDPOINTS = Endpoints;

@@ -1,108 +1,80 @@
-import { ComponentType } from 'react';
+import { ComponentType, useMemo } from 'react';
 
-import { KNOWN_ROLES, KnownRole } from '../../../core/auth/roles';
 import { IconProps } from '../../../shared/icons/HeaderIcons';
-import { AttendanceIcon, CertificateIcon, CourseIcon } from '../../../shared/icons/MenuIcons';
-import { ADMIN_MENU, AdminMenuItem, AdminMenuKey, findAdminMenuItem } from '../../admin/model/adminMenu';
+import {
+  BadgeIcon,
+  GalleryIcon,
+  LayersIcon,
+  PlayIcon,
+} from '../../../shared/icons/ActionIcons';
+import {
+  AttendanceIcon,
+  CertificateIcon,
+  CircleCheckIcon,
+  CommunityIcon,
+  CourseIcon,
+  FileTextIcon,
+  HelpCircleIcon,
+  HomeIcon,
+  InboxIcon,
+  InstituteIcon,
+  UnlockIcon,
+  UsersIcon,
+} from '../../../shared/icons/MenuIcons';
+import { AdminMenuItem } from '../../admin/model/adminMenu';
+import { useSessionUser } from '../../login/model/sessionUser';
 
 /**
- * WHAT EACH ROLE SEES: side menu + quick actions.
- * Menu keys are the admin module keys (adminMenu.ts); a key decides which screen opens
- * (see useRoleDashboardViewModel). A module not built yet opens the "Coming soon" page.
- * Give a role a different label for the same module with `entry(key, 'Title')`.
+ * SIDE MENU = what the server sends for the logged-in role (login / auth/bootstrap `menu`).
+ * Nothing is hard-coded per role here: a new role gets its menu from the database.
  */
+export interface ServerMenuItem {
+  key: string;
+  title: string;
+  description?: string;
+  /** Icon name from MENU_ICONS below */
+  icon?: string;
+  badge?: number | null;
+  children?: ServerMenuItem[];
+}
 
-/** Modules only students have (not built yet: "Coming soon") */
-const STUDENT_ITEMS: Record<'my_learning' | 'my_attendance' | 'my_certificates', AdminMenuItem> = {
-  my_learning: {
-    key: 'my_learning',
-    title: 'My Learning',
-    description: 'Your courses, modules and progress.',
-    Icon: CourseIcon,
-  },
-  my_attendance: {
-    key: 'my_attendance',
-    title: 'My Attendance',
-    description: 'Report Present or Absent and see your record.',
-    Icon: AttendanceIcon,
-  },
-  my_certificates: {
-    key: 'my_certificates',
-    title: 'My Certificates',
-    description: 'Your certificates and their QR codes.',
-    Icon: CertificateIcon,
-  },
+/** Icon names the server may use. An unknown name shows the "layers" icon. */
+export const MENU_ICONS: Record<string, ComponentType<IconProps>> = {
+  home: HomeIcon,
+  users: UsersIcon,
+  institute: InstituteIcon,
+  batch: LayersIcon,
+  layers: LayersIcon,
+  course: CourseIcon,
+  attendance: AttendanceIcon,
+  certificate: CertificateIcon,
+  community: CommunityIcon,
+  chat: CommunityIcon,
+  gallery: GalleryIcon,
+  photo: GalleryIcon,
+  file: FileTextIcon,
+  quiz: HelpCircleIcon,
+  help: HelpCircleIcon,
+  check: CircleCheckIcon,
+  inbox: InboxIcon,
+  unlock: UnlockIcon,
+  badge: BadgeIcon,
+  play: PlayIcon,
 };
 
-/** Any module by key, optionally with another title for this role */
-const entry = (key: AdminMenuKey, title?: string): AdminMenuItem => {
-  const found = STUDENT_ITEMS[key as keyof typeof STUDENT_ITEMS] ?? findAdminMenuItem(key);
-  if (!found) {
-    throw new Error(`Unknown menu key: ${key}`);
-  }
-  return title ? { ...found, title } : found;
-};
+export const iconFor = (name?: string) => MENU_ICONS[name ?? ''] ?? LayersIcon;
 
-export const ROLE_MENUS: Record<KnownRole, AdminMenuItem[]> = {
-  [KNOWN_ROLES.ADMIN]: ADMIN_MENU,
-  [KNOWN_ROLES.SUPER_ADMIN]: ADMIN_MENU,
-  [KNOWN_ROLES.OB]: [
-    entry('users', 'Students'),
-    entry('batches'),
-    entry('attendance'),
-    entry('certificates'),
-    entry('gallery'),
-    entry('community', 'Messages'),
-  ],
-  [KNOWN_ROLES.MENTOR]: [
-    entry('users', 'My Students'),
-    entry('attendance'),
-    entry('certificates'),
-    entry('courses'),
-    entry('gallery'),
-    entry('community', 'Messages'),
-  ],
-  [KNOWN_ROLES.TRAINER]: [
-    entry('courses'),
-    entry('attendance'),
-    entry('gallery'),
-    entry('community', 'Messages'),
-  ],
-  [KNOWN_ROLES.INSTITUTION]: [
-    entry('users', 'Our Students'),
-    entry('batches'),
-    entry('attendance', 'Student Attendance'),
-    entry('certificates'),
-    entry('gallery'),
-    entry('community', 'Messages'),
-  ],
-  [KNOWN_ROLES.STUDENT]: [
-    entry('my_learning'),
-    entry('my_attendance'),
-    entry('my_certificates'),
-    entry('gallery'),
-    entry('community', 'Messages'),
-  ],
-  [KNOWN_ROLES.MEMBER]: [entry('community', 'Messages'), entry('gallery')],
-};
+export const toMenuItems = (items: ServerMenuItem[] | undefined | null): AdminMenuItem[] =>
+  (Array.isArray(items) ? items : []).map(i => ({
+    key: i.key,
+    title: i.title,
+    description: i.description ?? '',
+    Icon: iconFor(i.icon),
+    badge: i.badge ?? null,
+    children: i.children?.length ? toMenuItems(i.children) : undefined,
+  }));
 
-/** Big shortcut tiles on the dashboard (max 6), per role */
-export const ROLE_QUICK_ACTIONS: Record<KnownRole, AdminMenuKey[]> = {
-  [KNOWN_ROLES.ADMIN]: ['users', 'attendance', 'certificates', 'batches', 'gallery', 'community'],
-  [KNOWN_ROLES.SUPER_ADMIN]: ['users', 'attendance', 'certificates', 'batches', 'gallery', 'community'],
-  [KNOWN_ROLES.OB]: ['users', 'attendance', 'certificates', 'batches', 'gallery', 'community'],
-  [KNOWN_ROLES.MENTOR]: ['users', 'attendance', 'certificates', 'courses', 'gallery', 'community'],
-  [KNOWN_ROLES.TRAINER]: ['courses', 'attendance', 'gallery', 'community'],
-  [KNOWN_ROLES.INSTITUTION]: ['users', 'attendance', 'certificates', 'batches', 'gallery', 'community'],
-  [KNOWN_ROLES.STUDENT]: ['my_learning', 'my_attendance', 'my_certificates', 'gallery', 'community'],
-  [KNOWN_ROLES.MEMBER]: ['community', 'gallery'],
-};
-
-/** Finds any menu module (admin modules + student modules), top level or sub-item */
-export const findMenuItem = (key: string): AdminMenuItem | undefined =>
-  STUDENT_ITEMS[key as keyof typeof STUDENT_ITEMS] ?? findAdminMenuItem(key);
-
-/** The menu entry (or sub-item) with this key inside one role's menu */
+/** The menu entry (or sub-item) with this key */
 export const findInMenu = (items: AdminMenuItem[], key: string): AdminMenuItem | undefined => {
   for (const item of items) {
     if (item.key === key) {
@@ -116,4 +88,30 @@ export const findInMenu = (items: AdminMenuItem[], key: string): AdminMenuItem |
   return undefined;
 };
 
-export type MenuIcon = ComponentType<IconProps>;
+/**
+ * Menu shared by every role until the server sends one for the role (login / bootstrap `menu`).
+ * Each key opens the same screen for every role; the role's permissions still limit what shows inside.
+ */
+export const DEFAULT_MENU: ServerMenuItem[] = [
+  { key: 'users', title: 'Users', description: 'People and roles', icon: 'users' },
+  { key: 'colleges', title: 'Institutes', description: 'Colleges and institutions', icon: 'institute' },
+  { key: 'batches', title: 'Batches', description: 'Student batches', icon: 'batch' },
+  { key: 'courses', title: 'Courses', description: 'Course management', icon: 'course' },
+  { key: 'attendance', title: 'Attendance', description: 'Mark and view attendance', icon: 'attendance' },
+  { key: 'assignments', title: 'Assignments', description: 'Assignments', icon: 'file' },
+  { key: 'assessments', title: 'Assessments', description: 'Assessments', icon: 'check' },
+  { key: 'quiz', title: 'Quiz', description: 'Quizzes', icon: 'quiz' },
+  { key: 'submissions', title: 'Submissions', description: 'Student submissions', icon: 'inbox' },
+  { key: 'certificates', title: 'Certificates', description: 'Certificates', icon: 'certificate' },
+  { key: 'gallery', title: 'Gallery', description: 'Photos', icon: 'gallery' },
+  { key: 'community', title: 'Community', description: 'Chats and groups', icon: 'community' },
+];
+
+/** Side menu of the logged-in user: the server's menu, else the shared default */
+export const useMenu = (): AdminMenuItem[] => {
+  const user = useSessionUser();
+  return useMemo(
+    () => toMenuItems(user?.menu?.length ? user.menu : DEFAULT_MENU),
+    [user?.menu],
+  );
+};

@@ -21,21 +21,27 @@ import {
   PickerField,
   SelectSheet,
 } from '../../../../shared/components';
-import { BadgeIcon, CloseIcon, LayersIcon } from '../../../../shared/icons/ActionIcons';
+import {
+  BadgeIcon,
+  CloseIcon,
+  LayersIcon,
+} from '../../../../shared/icons/ActionIcons';
 import { IconProps } from '../../../../shared/icons/HeaderIcons';
-import { CalendarIcon, CourseIcon, InstituteIcon, UserIcon, UsersIcon } from '../../../../shared/icons/MenuIcons';
-import { Institute } from '../../../institutes/model/institute.types';
-import { Batch, BatchStatus, Course } from '../../model/batch.types';
+import {
+  CalendarIcon,
+  CourseIcon,
+  InstituteIcon,
+  UserIcon,
+  UsersIcon,
+} from '../../../../shared/icons/MenuIcons';
+import { Batch } from '../../model/batch.types';
 import { useBatchFormViewModel } from '../../viewmodel/useBatchFormViewModel';
 
 interface Props {
   mode: 'add' | 'edit';
   batch?: Batch;
-  existing: Batch[];
-  institutes: Institute[];
-  courses: Course[];
   onClose: () => void;
-  onSaved: (batch: Batch, mode: 'add' | 'edit') => void;
+  onSaved: (batch: Batch, mode: 'add' | 'edit', message: string) => void;
 }
 
 const Section = ({
@@ -63,13 +69,18 @@ const Section = ({
 );
 
 /** Full-screen Add / Edit batch form. Mount only while open (fresh state each time). */
-const BatchFormModal = ({ mode, batch, existing, institutes, courses, onClose, onSaved }: Props) => {
-  const vm = useBatchFormViewModel({ mode, batch, existing, onSaved });
+const BatchFormModal = ({ mode, batch, onClose, onSaved }: Props) => {
+  const vm = useBatchFormViewModel({ mode, batch, onSaved });
   const v = vm.values;
   const isAdd = mode === 'add';
 
   return (
-    <Modal visible animationType="slide" statusBarTranslucent onRequestClose={onClose}>
+    <Modal
+      visible
+      animationType="slide"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
       <View style={styles.screen}>
         <StatusBar barStyle="light-content" />
 
@@ -81,9 +92,13 @@ const BatchFormModal = ({ mode, batch, existing, institutes, courses, onClose, o
               <LayersIcon color={colors.primary} size={22} strokeWidth={2} />
             </View>
             <View style={styles.headerText}>
-              <Text style={styles.headerTitle}>{isAdd ? 'Add Batch' : 'Edit Batch'}</Text>
+              <Text style={styles.headerTitle}>
+                {isAdd ? 'Add Batch' : 'Edit Batch'}
+              </Text>
               <Text style={styles.headerSub} numberOfLines={1}>
-                {isAdd ? 'Schedule, seats, mentors and institutes' : batch?.name}
+                {isAdd
+                  ? 'Schedule, seats, mentors and institutes'
+                  : batch?.name}
               </Text>
             </View>
             <Pressable
@@ -146,7 +161,9 @@ const BatchFormModal = ({ mode, batch, existing, institutes, courses, onClose, o
                     icon={BadgeIcon}
                     placeholder="60"
                     value={v.seats}
-                    onChangeText={t => vm.set('seats', t.replace(/\D/g, '').slice(0, 5))}
+                    onChangeText={t =>
+                      vm.set('seats', t.replace(/\D/g, '').slice(0, 5))
+                    }
                     error={vm.errors.seats}
                     keyboardType="number-pad"
                   />
@@ -157,7 +174,9 @@ const BatchFormModal = ({ mode, batch, existing, institutes, courses, onClose, o
                     icon={UserIcon}
                     placeholder="0"
                     value={v.mentors}
-                    onChangeText={t => vm.set('mentors', t.replace(/\D/g, '').slice(0, 3))}
+                    onChangeText={t =>
+                      vm.set('mentors', t.replace(/\D/g, '').slice(0, 3))
+                    }
                     error={vm.errors.mentors}
                     keyboardType="number-pad"
                   />
@@ -176,7 +195,7 @@ const BatchFormModal = ({ mode, batch, existing, institutes, courses, onClose, o
               hint="Leave all unticked to include every institute."
             >
               <ChipSelect
-                options={institutes.map(i => ({ value: i.id, label: i.name }))}
+                options={vm.instituteOptions}
                 value={v.instituteIds}
                 onChange={ids => vm.set('instituteIds', ids)}
               />
@@ -188,7 +207,7 @@ const BatchFormModal = ({ mode, batch, existing, institutes, courses, onClose, o
               hint="Every student in this batch is enrolled in the ticked courses automatically."
             >
               <ChipSelect
-                options={courses.map(c => ({ value: c.id, label: c.name }))}
+                options={vm.courseOptions}
                 value={v.courseIds}
                 onChange={ids => vm.set('courseIds', ids)}
               />
@@ -202,7 +221,12 @@ const BatchFormModal = ({ mode, batch, existing, institutes, courses, onClose, o
           </ScrollView>
 
           <SafeAreaView edges={['bottom']} style={styles.footer}>
-            <AppButton title="Cancel" variant="outline" onPress={onClose} style={styles.flex} />
+            <AppButton
+              title="Cancel"
+              variant="outline"
+              onPress={onClose}
+              style={styles.flex}
+            />
             <AppButton
               title={isAdd ? 'Create batch' : 'Save changes'}
               onPress={vm.onSubmit}
@@ -233,7 +257,7 @@ const BatchFormModal = ({ mode, batch, existing, institutes, courses, onClose, o
           title="Select status"
           options={vm.statusOptions}
           value={v.status}
-          onChange={val => vm.set('status', val as BatchStatus)}
+          onChange={val => vm.set('status', val)}
           onClose={vm.closePicker}
         />
       </View>
@@ -264,7 +288,12 @@ const styles = StyleSheet.create({
     right: -60,
     backgroundColor: 'rgba(255,255,255,0.1)',
   },
-  headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingTop: 14 },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingTop: 14,
+  },
   headerIcon: {
     width: 46,
     height: 46,
@@ -316,7 +345,11 @@ const styles = StyleSheet.create({
     }),
   },
   pair: { flexDirection: 'row', gap: 12 },
-  errorBox: { backgroundColor: colors.errorSoft, borderRadius: 12, padding: 12 },
+  errorBox: {
+    backgroundColor: colors.errorSoft,
+    borderRadius: 12,
+    padding: 12,
+  },
   errorText: { color: colors.error, fontSize: 13.5 },
 
   // ---- Footer ----

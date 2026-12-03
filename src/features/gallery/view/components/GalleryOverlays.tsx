@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { useGalleryState } from '../../model/galleryStore';
+import { findCachedEvent, useGalleryState } from '../../model/galleryStore';
 import { GalleryActions } from '../../viewmodel/useGalleryActions';
 import EditTitleSheet from './EditTitleSheet';
 import MediaViewer from './MediaViewer';
@@ -12,13 +12,13 @@ import UploadModal from './UploadModal';
  * whose role allows them.
  */
 const GalleryOverlays = ({ actions }: { actions: GalleryActions }) => {
-  const { events } = useGalleryState();
+  const cache = useGalleryState();
   const { access, viewer, editing, upload } = actions;
 
-  const viewerEvent = viewer ? events.find(e => e.id === viewer.eventId) : undefined;
-  const editEvent = editing ? events.find(e => e.id === editing.eventId) : undefined;
+  const viewerEvent = viewer ? findCachedEvent(cache, viewer.eventId) : undefined;
+  const editEvent = editing ? findCachedEvent(cache, editing.eventId) : undefined;
   const editItem = editEvent?.items.find(i => i.id === editing?.itemId);
-  const uploadEvent = upload?.eventId ? events.find(e => e.id === upload.eventId) ?? null : null;
+  const uploadEvent = upload?.eventId ? findCachedEvent(cache, upload.eventId) ?? null : null;
 
   return (
     <>
@@ -29,7 +29,7 @@ const GalleryOverlays = ({ actions }: { actions: GalleryActions }) => {
           event={viewerEvent}
           startIndex={viewer.index}
           onClose={actions.closeViewer}
-          onEdit={access.canEdit ? item => actions.openEdit(viewerEvent.id, item.id) : undefined}
+          onEdit={access.canRename ? item => actions.openEdit(viewerEvent.id, item.id) : undefined}
           onDelete={access.canDelete ? item => actions.deleteItem(viewerEvent, item) : undefined}
         />
       ) : null}

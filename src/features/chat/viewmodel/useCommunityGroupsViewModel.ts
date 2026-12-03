@@ -12,9 +12,8 @@ import {
   memberCount,
   ME,
   SCOPE_LABEL,
-  useChatAccess,
 } from '../model/chat.types';
-import { ChatStore, useChatState } from '../model/chatStore';
+import { ChatStore, useChatState, useServerChatAccess } from '../model/chatStore';
 
 export type GroupTab = 'chat' | 'announcement';
 export type ScopeFilter = 'all' | GroupScope;
@@ -42,8 +41,8 @@ const ONLINE_WINDOW_MS = 5 * 60 * 1000;
 
 /** SHARP Community admin screen: chat groups and announcement groups */
 export const useCommunityGroupsViewModel = () => {
-  const { conversations, people, loaded, loading, error } = useChatState();
-  const access = useChatAccess();
+  const { conversations, people, loaded, loading, error, manageActions } = useChatState();
+  const access = useServerChatAccess();
 
   const [tab, setTab] = useState<GroupTab>('chat');
   const [search, setSearch] = useState('');
@@ -57,16 +56,19 @@ export const useCommunityGroupsViewModel = () => {
 
   useEffect(() => {
     ChatStore.ensureLoaded();
+    ChatStore.loadManaged();
   }, []);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await ChatStore.load();
+    await ChatStore.loadManaged();
     setRefreshing(false);
   }, []);
 
   const nameOf = useCallback(
-    (id: string) => (id === ME ? 'You' : people.find(p => p.id === id)?.name ?? 'Member'),
+    (id: string, fallback?: string) =>
+      id === ME ? 'You' : people.find(p => p.id === id)?.name ?? fallback ?? 'Member',
     [people],
   );
 
@@ -106,21 +108,23 @@ export const useCommunityGroupsViewModel = () => {
   const toRow = useCallback(
     (c: Conversation): GroupRow => {
       const last = [...c.messages].reverse().find(m => !m.deleted);
+      // Row actions come from the manage list: rename, members, delete
+      const actions = manageActions[c.id] ?? [];
       return {
         id: c.id,
         number: conversationNumber(c),
         name: c.title,
         scope: c.scope,
         members: memberCount(c),
-        messages: c.messages.filter(m => !m.deleted).length,
-        lastActivity: last ? `${formatActivity(last.createdAt)} · ${nameOf(last.senderId)}` : '—',
+        messages: c.messageCount ?? c.messages.filter(m => !m.deleted).length,
+        lastActivity: last ? `${formatActivity(last.createdAt)} · ${nameOf(last.senderId, last.senderName)}` : '—',
         createdBy: c.createdBy === 'system' ? 'System' : nameOf(c.createdBy),
-        canAdd: c.scope !== 'org',
-        canEdit: c.scope === 'custom',
-        canManageMembers: c.scope !== 'org',
+        canAdd: actions.includes('members'),
+        canEdit: actions.includes('rename'),
+        canManageMembers: actions.includes('members'),
       };
     },
-    [nameOf],
+    [nameOf, manageActions],
   );
 
   const rows = useMemo(() => {

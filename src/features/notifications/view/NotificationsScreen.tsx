@@ -12,7 +12,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '../../../core/theme/colors';
-import { ScreenHeader, StateView } from '../../../shared/components';
+import { FilterButton, ScreenHeader, SelectSheet, StateView } from '../../../shared/components';
 import { GalleryIcon } from '../../../shared/icons/ActionIcons';
 import { BellIcon, IconProps } from '../../../shared/icons/HeaderIcons';
 import {
@@ -142,7 +142,7 @@ const NotificationsScreen = () => {
   const insets = useSafeAreaInsets();
 
   const markAll =
-    vm.unreadCount > 0 ? (
+    vm.canMarkAllRead && vm.unreadCount > 0 ? (
       <Pressable
         onPress={vm.onMarkAllRead}
         hitSlop={6}
@@ -170,7 +170,18 @@ const NotificationsScreen = () => {
             <Text style={styles.sectionTitle}>{section.title}</Text>
           )}
           ListHeaderComponent={
-            <FilterTabs value={vm.filter} unreadCount={vm.unreadCount} onChange={vm.setFilter} />
+            <View style={styles.headerGap}>
+              <FilterTabs value={vm.filter} unreadCount={vm.unreadCount} onChange={vm.setFilter} />
+              {vm.kindOptions.length > 0 ? (
+                <View style={styles.kindRow}>
+                  <FilterButton
+                    label={vm.kindLabel}
+                    active={vm.kind !== 'all'}
+                    onPress={vm.openKindSheet}
+                  />
+                </View>
+              ) : null}
+            </View>
           }
           ListEmptyComponent={<EmptyState filter={vm.filter} />}
           stickySectionHeadersEnabled={false}
@@ -186,6 +197,15 @@ const NotificationsScreen = () => {
           }
         />
       )}
+
+      <SelectSheet
+        visible={vm.kindSheet}
+        title="Type"
+        options={vm.kindOptions}
+        value={vm.kind}
+        onChange={vm.setKind}
+        onClose={vm.closeKindSheet}
+      />
     </View>
   );
 };
@@ -197,6 +217,9 @@ const styles = StyleSheet.create({
   list: { padding: 16, paddingBottom: 32, flexGrow: 1 },
   pressed: { opacity: 0.7 },
   markAll: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+
+  headerGap: { gap: 10 },
+  kindRow: { flexDirection: 'row' },
 
   // ---- Tabs ----
   tabs: {

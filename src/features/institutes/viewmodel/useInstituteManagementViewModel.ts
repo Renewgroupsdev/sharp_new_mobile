@@ -6,8 +6,13 @@ import { NavigationService } from '../../../navigation/navigationRef';
 import { AppAlert } from '../../../shared/alert';
 import { batchesForInstitute } from '../../batches/model/batch.types';
 import { BatchService } from '../../batches/service/batchService';
-import { Institute, InstituteStatus, STATUS_OPTIONS } from '../model/institute.types';
+import { Institute, InstituteStatus } from '../model/institute.types';
 import { InstituteService } from '../service/instituteService';
+
+const STATUS_OPTIONS = [
+  { value: 'active', label: 'Active' },
+  { value: 'inactive', label: 'Inactive' },
+];
 
 export type StatusFilter = InstituteStatus | 'all';
 export type FilterSheet = 'status' | 'city' | null;

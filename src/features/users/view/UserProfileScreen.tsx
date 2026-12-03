@@ -7,10 +7,10 @@ import { colors } from '../../../core/theme/colors';
 import { ScreenProps } from '../../../navigation/types';
 import { Routes } from '../../../navigation/routes';
 import { ScreenHeader, StateView } from '../../../shared/components';
-import { formatSignIn, ManagedUser, roleLabel } from '../model/user.types';
-import { instituteName, specialistLabel } from '../service/userService';
+import { ALL_BATCHES, formatSignIn, ManagedUser } from '../model/user.types';
 import { useUserProfileViewModel } from '../viewmodel/useUserProfileViewModel';
 import { AttendanceTab, CertificatesTab, LearningTab } from './components/StudentTabs';
+import QrCode from './components/QrCode';
 import { Avatar, StatusPill } from './components/UserCard';
 
 const ACCESS: Partial<Record<ManagedUser['role'], string>> = {
@@ -31,13 +31,13 @@ const DetailsTab = ({ user }: { user: ManagedUser }) => (
     <Text style={styles.cardTitle}>Professional information</Text>
     <Field label="User ID" value={user.code} />
     <Field label="Username" value={user.username} />
-    <Field label="Role" value={roleLabel(user.role)} />
-    <Field label="Institute / organization" value={instituteName(user.instituteId)} />
-    <Field label="Batch" value={user.batch} />
-    <Field label="Status" value={user.status[0].toUpperCase() + user.status.slice(1)} />
+    <Field label="Role" value={user.roleLabel} />
+    <Field label="Institute / organization" value={user.institute || 'All institutes'} />
+    <Field label="Batch" value={user.batch || ALL_BATCHES} />
+    <Field label="Status" value={user.statusLabel} />
     <Field label="Last sign-in" value={formatSignIn(user.lastSignIn)} />
     {user.specialists.length > 0 ? (
-      <Field label="Specialist" value={user.specialists.map(specialistLabel).join(', ')} />
+      <Field label="Specialist" value={user.specialists.join(', ')} />
     ) : null}
     {ACCESS[user.role] ? <Field label="Access" value={ACCESS[user.role] ?? ''} /> : null}
   </View>
@@ -74,7 +74,7 @@ const UserProfileScreen = ({ route, navigation }: ScreenProps<typeof Routes.User
       );
     }
     if (vm.tab === 'learning' && vm.learning) {
-      return <LearningTab courses={vm.learning} />;
+      return <LearningTab data={vm.learning} />;
     }
     if (vm.tab === 'attendance' && vm.attendance) {
       return <AttendanceTab data={vm.attendance} />;
@@ -103,16 +103,21 @@ const UserProfileScreen = ({ route, navigation }: ScreenProps<typeof Routes.User
             <Avatar user={user} size={76} />
             <Text style={styles.name}>{user.name}</Text>
             <View style={styles.tags}>
-              <StatusPill status={user.status} />
+              <StatusPill status={user.status} label={user.statusLabel} />
               <View style={styles.roleTag}>
-                <Text style={styles.roleTagText}>{roleLabel(user.role)}</Text>
+                <Text style={styles.roleTagText}>{user.roleLabel}</Text>
               </View>
             </View>
             <Text style={styles.code}>{user.code}</Text>
+            {vm.qrText ? (
+              <View style={styles.qr}>
+                <QrCode value={vm.qrText} size={120} />
+              </View>
+            ) : null}
 
             <View style={styles.meta}>
-              <Field label="Institute" value={instituteName(user.instituteId)} />
-              <Field label="Batch" value={user.batch} />
+              <Field label="Institute" value={user.institute || 'All institutes'} />
+              <Field label="Batch" value={user.batch || ALL_BATCHES} />
               <Field label="Email" value={user.email} />
               <Field label="Phone" value={user.mobile} />
             </View>
@@ -163,6 +168,7 @@ const styles = StyleSheet.create({
   tags: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   roleTag: { backgroundColor: colors.primary, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 },
   roleTagText: { color: colors.onPrimary, fontSize: 12, fontWeight: '700' },
+  qr: { marginTop: 14 },
   code: { marginTop: 8, fontSize: 13, color: colors.textSecondary },
   meta: {
     alignSelf: 'stretch',

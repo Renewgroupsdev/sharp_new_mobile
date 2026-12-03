@@ -1,21 +1,11 @@
 import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors } from '../../../../core/theme/colors';
 import { AppButton, BottomSheet } from '../../../../shared/components';
 import { CheckIcon } from '../../../../shared/icons/ActionIcons';
 import { InboxIcon } from '../../../../shared/icons/MenuIcons';
-import {
-  Attempt,
-  AttemptAnswer,
-  StudentAttempts,
-  formatDate,
-  formatTime,
-  gotMarks,
-  isCorrect,
-  percentOf,
-  totalMarks,
-} from '../../model/submission.types';
+import { AttemptAnswer, AttemptDetail, formatDate, formatTime, isCorrect } from '../../model/submission.types';
 import { AttemptPill } from './SubmissionCards';
 
 const Tile = ({ label, value, note }: { label: string; value: string; note?: string }) => (
@@ -65,7 +55,7 @@ const AnswerCard = ({
       <Text style={styles.label}>CORRECT ANSWER</Text>
       <Text style={styles.text}>{a.correctAnswer}</Text>
 
-      {a.long ? (
+      {a.actions.includes('mark') ? (
         <View style={styles.mark}>
           <Text style={styles.markTitle}>MARK THIS ANSWER</Text>
           <View style={styles.markRow}>
@@ -106,37 +96,39 @@ const AnswerCard = ({
 };
 
 interface Props {
-  row: StudentAttempts | null;
-  attempt: Attempt | null;
+  visible: boolean;
+  attempt: AttemptDetail | null;
+  loading: boolean;
+  error: string | null;
   kindLabel: string;
   saving: boolean;
   onClose: () => void;
   onSave: (answerId: string, marks: number, feedback: string) => Promise<boolean>;
 }
 
-/** Details of one attempt: result numbers, every question served, marking for long answers */
-const AttemptSheet = ({ row, attempt: a, kindLabel, saving, onClose, onSave }: Props) => {
-  const open = !!row && !!a;
-  const correct = a ? a.answers.filter(isCorrect).length : 0;
-  const wrong = a ? a.answers.filter(x => x.awarded !== null && !isCorrect(x)).length : 0;
-
+/** Details of one attempt: result numbers (worked out by the server), every question, marking for long answers */
+const AttemptSheet = ({ visible, attempt: a, loading, error, kindLabel, saving, onClose, onSave }: Props) => {
   return (
     <BottomSheet
-      visible={open}
+      visible={visible}
       title={`${kindLabel} attempt`}
       onClose={onClose}
       footer={<AppButton title="Close" variant="outline" onPress={onClose} style={styles.flex} />}
     >
-      {row && a ? (
+      {loading ? (
+        <ActivityIndicator color={colors.primary} style={styles.state} />
+      ) : error ? (
+        <Text style={[styles.error, styles.state]}>{error}</Text>
+      ) : a ? (
         <ScrollView contentContainerStyle={styles.body} bounces={false} keyboardShouldPersistTaps="handled">
           <View style={styles.banner}>
             <View style={styles.bannerIcon}>
               <InboxIcon color={colors.onPrimary} size={24} />
             </View>
             <View style={styles.flex}>
-              <Text style={styles.bannerTitle}>{row.student}</Text>
+              <Text style={styles.bannerTitle}>{a.student}</Text>
               <Text style={styles.bannerSub}>
-                {row.code} · {row.title}
+                {a.code} · {a.title}
               </Text>
               <View style={styles.bannerPill}>
                 <AttemptPill status={a.status} />
@@ -145,8 +137,8 @@ const AttemptSheet = ({ row, attempt: a, kindLabel, saving, onClose, onSave }: P
           </View>
 
           <View style={styles.tiles}>
-            <Tile label="Marks" value={`${gotMarks(a)} / ${totalMarks(a)}`} />
-            <Tile label="Result" value={`${percentOf(a)}%`} note={`pass ${row.passPercent}%`} />
+            <Tile label="Marks" value={`${a.marks} / ${a.totalMarks}`} />
+            <Tile label="Result" value={`${a.percent}%`} note={`pass ${a.passPercent}%`} />
             <Tile label="Time taken" value={formatTime(a.timeTaken)} />
             <Tile label="Questions" value={String(a.answers.length)} />
           </View>
@@ -158,10 +150,10 @@ const AttemptSheet = ({ row, attempt: a, kindLabel, saving, onClose, onSave }: P
           <View style={styles.chips}>
             <View style={[styles.chip, { backgroundColor: colors.successSoft }]}>
               <CheckIcon color={colors.success} size={13} strokeWidth={3} />
-              <Text style={[styles.chipText, { color: colors.success }]}>{correct} correct</Text>
+              <Text style={[styles.chipText, { color: colors.success }]}>{a.correct} correct</Text>
             </View>
             <View style={[styles.chip, { backgroundColor: colors.errorSoft }]}>
-              <Text style={[styles.chipText, { color: colors.error }]}>{wrong} wrong</Text>
+              <Text style={[styles.chipText, { color: colors.error }]}>{a.wrong} wrong</Text>
             </View>
           </View>
 
@@ -177,6 +169,7 @@ const AttemptSheet = ({ row, attempt: a, kindLabel, saving, onClose, onSave }: P
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  state: { padding: 32, textAlign: 'center' },
   body: { paddingHorizontal: 16, paddingBottom: 12, gap: 12 },
 
   banner: {

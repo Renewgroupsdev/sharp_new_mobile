@@ -3,6 +3,7 @@ import axios, { AxiosInstance } from 'axios';
 import { API_CONFIG } from './config';
 import { toApiError } from './apiError';
 import { TokenStorage } from './tokenStorage';
+import { getSessionUser } from '../../features/login/model/sessionUser';
 
 type UnauthorizedHandler = () => void;
 
@@ -28,6 +29,20 @@ apiClient.interceptors.request.use(config => {
   const token = TokenStorage.get();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
+  }
+  // The server answers for this role (menu, filters, row actions, data scope)
+  const user = getSessionUser();
+  const roleId = user?.role_id;
+  if (roleId !== undefined && roleId !== null && roleId !== '') {
+    config.headers['X-Role-Id'] = String(roleId);
+    // Every endpoint except auth/* lives under the role: "dashboard" -> "{role_id}/dashboard"
+    if (config.url && !config.url.startsWith('auth/') && !config.url.startsWith(`${roleId}/`)) {
+      config.url = `${roleId}/${config.url.replace(/^\//, '')}`;
+    }
+  }
+  const roleKey = user?.role;
+  if (typeof roleKey === 'string' && roleKey) {
+    config.headers['X-Role'] = roleKey;
   }
   if (__DEV__) {
     console.log(`[api] -> ${config.method?.toUpperCase()} ${config.baseURL}${config.url}`);

@@ -10,8 +10,12 @@ export interface GalleryItem {
   fileName: string;
   type: MediaType;
   sizeBytes: number;
-  /** Image / video address (local file or server URL). Without one a tinted placeholder is drawn. */
+  /** Full image / video address (server URL). Without one a tinted placeholder is drawn. */
   uri?: string;
+  /** Small picture for grids */
+  thumbUri?: string;
+  /** What this user may do on this file: "rename", "delete" */
+  actions?: string[];
 }
 
 /** One event and its photos / videos */
@@ -23,6 +27,11 @@ export interface GalleryEvent {
   date: string;
   description: string;
   items: GalleryItem[];
+  /** Totals from the server (the list may only carry some items) */
+  counts?: { files: number; photos: number; videos: number };
+  coverUrl?: string;
+  /** What this user may do on this event: "view", "upload", "delete" */
+  actions?: string[];
 }
 
 /** A file chosen on the phone, not uploaded yet */
@@ -31,6 +40,8 @@ export interface PickedFile {
   fileName: string;
   type: MediaType;
   sizeBytes: number;
+  /** e.g. "image/jpeg" */
+  mime?: string;
 }
 
 /** What the Add photos / videos form edits */
@@ -43,19 +54,23 @@ export interface UploadFormValues {
 
 export type UploadFormErrors = Partial<Record<'title' | 'files', string>>;
 
-export const TYPE_OPTIONS: { value: TypeFilter; label: string }[] = [
-  { value: 'all', label: 'Photos and videos' },
-  { value: 'photo', label: 'Photos' },
-  { value: 'video', label: 'Videos' },
-];
-
 const BYTES_PER_MB = 1024 * 1024;
 
-/** Upload limits in bytes. The numbers live in core/constants/appConstants.ts (GALLERY_UPLOAD). */
-export const LIMITS = {
+/** Upload limits from the server (`capabilities.limits`) */
+export interface GalleryLimits {
+  maxFiles: number;
+  imageMb: number;
+  videoMb: number;
+  /** e.g. "JPG, PNG, MP4" */
+  formats: string;
+}
+
+/** Used only until the server has sent its limits (numbers live in core/constants/appConstants.ts) */
+export const DEFAULT_LIMITS: GalleryLimits = {
   maxFiles: GALLERY_UPLOAD.MAX_FILES,
-  imageBytes: GALLERY_UPLOAD.MAX_IMAGE_MB * BYTES_PER_MB,
-  videoBytes: GALLERY_UPLOAD.MAX_VIDEO_MB * BYTES_PER_MB,
+  imageMb: GALLERY_UPLOAD.MAX_IMAGE_MB,
+  videoMb: GALLERY_UPLOAD.MAX_VIDEO_MB,
+  formats: 'JPG, PNG, GIF, WebP, MP4, WebM and MOV',
 };
 
 /** An event together with one of its items (used by the preview and the rename sheet) */
@@ -65,20 +80,21 @@ export interface ItemRef {
 }
 
 /** null = the file is fine, otherwise the error to show the user */
-export const validateFile = (f: PickedFile): string | null => {
+export const validateFile = (f: PickedFile, limits: GalleryLimits = DEFAULT_LIMITS): string | null => {
   const isVideo = f.type === 'video';
-  const limit = isVideo ? LIMITS.videoBytes : LIMITS.imageBytes;
-  if (f.sizeBytes > limit) {
-    return `${f.fileName} is ${formatFileSize(f.sizeBytes)}. ${isVideo ? 'Videos' : 'Images'} must be ${
-      isVideo ? GALLERY_UPLOAD.MAX_VIDEO_MB : GALLERY_UPLOAD.MAX_IMAGE_MB
-    } MB or smaller.`;
+  const limitMb = isVideo ? limits.videoMb : limits.imageMb;
+  if (f.sizeBytes > limitMb * BYTES_PER_MB) {
+    return `${f.fileName} is ${formatFileSize(f.sizeBytes)}. ${
+      isVideo ? 'Videos' : 'Images'
+    } must be ${limitMb} MB or smaller.`;
   }
   return null;
 };
 
-export const SUPPORTED_FORMATS = 'JPG, PNG, GIF, WebP, MP4, WebM and MOV';
-
 export const eventCounts = (e: GalleryEvent) => {
+  if (e.counts) {
+    return e.counts;
+  }
   const photos = e.items.filter(i => i.type === 'photo').length;
   const videos = e.items.length - photos;
   return { files: e.items.length, photos, videos };
@@ -94,3 +110,7 @@ export const formatFileSize = (bytes: number) => {
   }
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 };
+
+/** Row-level permission: the server `actions` list wins, `fallback` (screen capability) when it sent none */
+export const allows = (actions: string[] | undefined, name: string, fallback: boolean) =>
+  actions ? actions.includes(name) : fallback;

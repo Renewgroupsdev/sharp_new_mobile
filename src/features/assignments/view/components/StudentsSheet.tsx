@@ -3,8 +3,8 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '../../../../core/theme/colors';
 import { formatDate } from '../../../../core/utils/dateUtils';
-import { BottomSheet } from '../../../../shared/components';
-import { Assignment, SubmissionState } from '../../model/assignment.types';
+import { BottomSheet, StateView } from '../../../../shared/components';
+import { Assignment, AssignmentStudent, SubmissionState } from '../../model/assignment.types';
 
 const TONE: Record<SubmissionState, { bg: string; fg: string; label: string }> = {
   pending: { bg: colors.warningSoft, fg: colors.warning, label: 'Not submitted' },
@@ -20,27 +20,44 @@ const initials = (name: string) =>
     .map(w => w[0].toUpperCase())
     .join('');
 
-/** Students of one assignment and their submission state */
-const StudentsSheet = ({ assignment: a, onClose }: { assignment: Assignment | null; onClose: () => void }) => {
-  const done = a ? a.students.filter(s => s.state !== 'pending').length : 0;
+/** Students of one assignment and their submission state (loaded from the assignment detail) */
+const StudentsSheet = ({
+  assignment: a,
+  students,
+  loading,
+  error,
+  onClose,
+}: {
+  assignment: Assignment | null;
+  students: AssignmentStudent[];
+  loading: boolean;
+  error: string | null;
+  onClose: () => void;
+}) => {
+  const done = students.filter(s => s.state !== 'pending').length;
+  const waiting = loading && students.length === 0;
   return (
-    <BottomSheet visible={!!a} title={a ? `Students · ${a.students.length}` : 'Students'} onClose={onClose}>
+    <BottomSheet visible={!!a} title={a ? `Students · ${a.studentsCount}` : 'Students'} onClose={onClose}>
       {a ? (
         <ScrollView contentContainerStyle={styles.body} bounces={false}>
           <Text style={styles.assignment} numberOfLines={2}>
             {a.title}
           </Text>
-          {a.students.length > 0 ? (
+          {students.length > 0 ? (
             <Text style={styles.muted}>
-              {done} of {a.students.length} submitted
+              {done} of {students.length} submitted
             </Text>
           ) : null}
 
-          {a.students.length === 0 ? (
+          {waiting || (error && students.length === 0) ? (
+            <View style={styles.state}>
+              <StateView loading={waiting} error={error} />
+            </View>
+          ) : students.length === 0 ? (
             <Text style={styles.empty}>No students have this assignment yet.</Text>
           ) : (
-            a.students.map(s => {
-              const t = TONE[s.state];
+            students.map(s => {
+              const t = TONE[s.state] ?? TONE.pending;
               return (
                 <View key={s.id} style={styles.row}>
                   <View style={styles.avatar}>
@@ -77,6 +94,7 @@ const StudentsSheet = ({ assignment: a, onClose }: { assignment: Assignment | nu
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  state: { height: 160 },
   body: { paddingHorizontal: 16, paddingBottom: 12, gap: 10 },
   assignment: { fontSize: 13.5, fontWeight: '700', color: colors.primary },
   muted: { fontSize: 12.5, color: colors.textSecondary },

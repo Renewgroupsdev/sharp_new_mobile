@@ -16,11 +16,13 @@ import {
   ME,
   pinnedMessagesOf,
   presenceText,
-  useChatAccess,
   validateAttachment,
 } from '../model/chat.types';
-import { ChatStore, useChatState } from '../model/chatStore';
+import { ChatStore, useChatState, useServerChatAccess } from '../model/chatStore';
 import { pickAttachment } from '../service/chatPicker';
+
+/** Open room refresh interval (no realtime yet) */
+const POLL_MS = 10000;
 
 export type RoomTab = 'chat' | 'members';
 
@@ -45,8 +47,8 @@ const mentionQuery = (text: string) => /(?:^|\s)@([^\s@]*)$/.exec(text)?.[1] ?? 
  * long-press actions, members, pinning and role checks.
  */
 export const useChatRoomViewModel = (conversationId: string, focusMessageId?: string) => {
-  const { conversations, people, typing, loaded } = useChatState();
-  const access = useChatAccess();
+  const { conversations, people, typing, loaded, roomCaps } = useChatState();
+  const access = useServerChatAccess();
   const conversation = conversations.find(c => c.id === conversationId) ?? null;
 
   const [tab, setTab] = useState<RoomTab>('chat');
@@ -61,6 +63,13 @@ export const useChatRoomViewModel = (conversationId: string, focusMessageId?: st
     ChatStore.ensureLoaded();
   }, []);
 
+  // Messages, members and room capabilities come from the server; the open room is polled
+  useEffect(() => {
+    ChatStore.loadRoom(conversationId);
+    const timer = setInterval(() => ChatStore.pollRoom(conversationId), POLL_MS);
+    return () => clearInterval(timer);
+  }, [conversationId]);
+
   // While this room is open its new messages count as read
   useEffect(() => {
     ChatStore.setActive(conversationId);
@@ -68,10 +77,17 @@ export const useChatRoomViewModel = (conversationId: string, focusMessageId?: st
   }, [conversationId, loaded]);
 
   const peopleById = useMemo(() => new Map<string, ChatPerson>(people.map(p => [p.id, p])), [people]);
+  // Names the server sent with the messages (for people not in the directory)
+  const senderNames = useMemo(() => {
+    const map = new Map<string, string>();
+    (conversation?.messages ?? []).forEach(m => m.senderName && map.set(m.senderId, m.senderName));
+    return map;
+  }, [conversation]);
   const nameOf = useCallback(
-    (id: string) => (id === ME ? 'You' : peopleById.get(id)?.name ?? 'Member'),
-    [peopleById],
+    (id: string) => (id === ME ? 'You' : peopleById.get(id)?.name ?? senderNames.get(id) ?? 'Member'),
+    [peopleById, senderNames],
   );
+  const caps = roomCaps[conversationId];
 
   const isPersonal = conversation?.kind === 'personal';
   const other = isPersonal ? peopleById.get(conversation?.memberIds[0] ?? '') : undefined;
@@ -126,7 +142,7 @@ export const useChatRoomViewModel = (conversationId: string, focusMessageId?: st
   const mentionNames = useMemo(() => members.map(m => m.name), [members]);
 
   // ---- Who may post ----
-  const canPost = !!conversation && (conversation.kind !== 'announcement' || access.canManage);
+  const canPost = !!conversation && (caps ? caps.send : conversation.kind !== 'announcement' || access.canManage);
 
   // ---- Composer ----
   const query = mentionQuery(text);
@@ -178,8 +194,11 @@ export const useChatRoomViewModel = (conversationId: string, focusMessageId?: st
   }, []);
 
   // ---- Message actions (long press) ----
-  const canDeleteMessage = (m: ChatMessage) => !m.deleted && (m.senderId === ME || access.canManage);
-  const canPinMessage = (m: ChatMessage) => !m.deleted && access.canManage;
+  // The server lists what I may do on each message
+  const canDeleteMessage = (m: ChatMessage) =>
+    !m.deleted && (m.actions ? m.actions.includes('delete') : m.senderId === ME || access.canManage);
+  const canPinMessage = (m: ChatMessage) =>
+    !m.deleted && (m.actions ? m.actions.includes('pin') || m.actions.includes('unpin') : access.canManage);
 
   const togglePin = useCallback(
     (m: ChatMessage) => {
@@ -281,14 +300,16 @@ export const useChatRoomViewModel = (conversationId: string, focusMessageId?: st
     closePreview: () => setPreview(null),
 
     memberRows,
-    canAddMembers: access.canManage && conversation?.kind !== 'personal',
+    canAddMembers: (caps ? caps.manage : access.canManage) && conversation?.kind !== 'personal',
     addMembersOpen,
     openAddMembers: () => setAddMembersOpen(true),
     closeAddMembers: () => setAddMembersOpen(false),
     addMembers,
     memberIds: conversation?.memberIds ?? [],
 
-    canPinConversation: access.canManage,
+    canPinConversation: conversation
+      ? conversation.actions.includes('pin') || conversation.actions.includes('unpin')
+      : access.canManage,
     togglePinConversation: () => conversation && ChatStore.setConversationPinned(conversation.id, !conversation.pinned),
     onBack: NavigationService.goBack,
   };

@@ -1,30 +1,43 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { filterLabel, filterOptions } from '../../../core/api';
 import { NavigationService } from '../../../navigation/navigationRef';
 import { Routes } from '../../../navigation/routes';
-import { GalleryEvent, TYPE_OPTIONS, TypeFilter } from '../model/gallery.types';
+import { GalleryEvent } from '../model/gallery.types';
 import { GalleryStore, useGalleryState } from '../model/galleryStore';
 import { useGalleryActions } from './useGalleryActions';
 
 export type FilterSheet = 'type' | 'event' | null;
 
+const SEARCH_DEBOUNCE_MS = 350;
+
 /**
- * Gallery list ViewModel: search + filters over the shared events.
+ * Gallery list ViewModel: search + filters are sent to the API (the server filters),
+ * the filter choices come from the server response.
  * Actions (preview, upload, rename, delete) come from useGalleryActions.
  */
 export const useGalleryViewModel = () => {
-  const { events, loaded, loading, error } = useGalleryState();
+  const { events, filters, loaded, loading, error } = useGalleryState();
   const actions = useGalleryActions();
   const [refreshing, setRefreshing] = useState(false);
 
   const [search, setSearch] = useState('');
-  const [type, setType] = useState<TypeFilter>('all');
+  const [type, setType] = useState('all');
   const [eventId, setEventId] = useState('all');
   const [sheet, setSheet] = useState<FilterSheet>(null);
 
+  // Load on open, then reload (debounced for search) whenever a filter changes
+  const first = useRef(true);
   useEffect(() => {
-    GalleryStore.ensureLoaded();
-  }, []);
+    const run = () => GalleryStore.load({ search: search.trim(), type, event: eventId });
+    if (first.current) {
+      first.current = false;
+      run();
+      return undefined;
+    }
+    const timer = setTimeout(run, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [search, type, eventId]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -33,44 +46,13 @@ export const useGalleryViewModel = () => {
   }, []);
 
   const hasFilters = search.trim() !== '' || type !== 'all' || eventId !== 'all';
-
-  // ---- Filtered events (each with only the items that match) ----
-  const visible = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const result: GalleryEvent[] = [];
-    events.forEach(e => {
-      if (eventId !== 'all' && e.id !== eventId) {
-        return;
-      }
-      const eventMatch =
-        !q || [e.title, e.eventName, e.description].some(f => f.toLowerCase().includes(q));
-      const items = e.items.filter(
-        i =>
-          (type === 'all' || i.type === type) &&
-          (eventMatch || i.title.toLowerCase().includes(q) || i.fileName.toLowerCase().includes(q)),
-      );
-      // An event with no files at all still shows (so files can be added), unless filtering
-      if (items.length > 0 || (!hasFilters && e.items.length === 0)) {
-        result.push({ ...e, items });
-      }
-    });
-    return result;
-  }, [events, search, type, eventId, hasFilters]);
-
-  const itemCount = useMemo(() => visible.reduce((sum, e) => sum + e.items.length, 0), [visible]);
+  const itemCount = events.reduce((sum, e) => sum + e.items.length, 0);
 
   const clearFilters = useCallback(() => {
     setSearch('');
     setType('all');
     setEventId('all');
   }, []);
-
-  // The event id may point at an event that was deleted: fall back to "all"
-  useEffect(() => {
-    if (eventId !== 'all' && !events.some(e => e.id === eventId)) {
-      setEventId('all');
-    }
-  }, [events, eventId]);
 
   const onShowAll = useCallback((event: GalleryEvent) => {
     NavigationService.navigate(Routes.GalleryEvent, { eventId: event.id });
@@ -80,26 +62,26 @@ export const useGalleryViewModel = () => {
     actions,
 
     // list
-    events: visible,
+    events,
     itemCount,
     isInitialLoading: !loaded && (loading || !error),
     errorMessage: !loaded && error ? error : null,
     refreshing,
     onRefresh,
-    onRetry: GalleryStore.load,
+    onRetry: () => GalleryStore.load(),
     onShowAll,
 
-    // filters
+    // filters (options and labels come from the server)
     search,
     setSearch,
     type,
-    setType: (v: string) => setType(v as TypeFilter),
-    typeLabel: type === 'all' ? 'All media' : TYPE_OPTIONS.find(o => o.value === type)?.label ?? 'Media',
-    typeOptions: TYPE_OPTIONS,
+    setType,
+    typeLabel: filterLabel(filters, 'type', type),
+    typeOptions: filterOptions(filters, 'type'),
     eventId,
     setEventId,
-    eventLabel: eventId === 'all' ? 'All events' : events.find(e => e.id === eventId)?.title ?? 'Event',
-    eventOptions: [{ value: 'all', label: 'All events' }, ...events.map(e => ({ value: e.id, label: e.title }))],
+    eventLabel: filterLabel(filters, 'event', eventId),
+    eventOptions: filterOptions(filters, 'event'),
     sheet,
     openSheet: setSheet,
     closeSheet: () => setSheet(null),

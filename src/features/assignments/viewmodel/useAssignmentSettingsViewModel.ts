@@ -1,23 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { toApiError } from '../../../core/api';
 import { useApi } from '../../../core/hooks/useApi';
 import { AppAlert } from '../../../shared/alert';
-import {
-  AnswerSheetMode,
-  Assignment,
-  AssignmentSettings,
-  SETTING_OPTIONS,
-} from '../model/assignment.types';
+import { Assignment, AssignmentSettings } from '../model/assignment.types';
+import { rangeMessage, wholeNumber } from '../model/common.types';
+import { errorText } from '../service/mappers';
 import { AssignmentService } from '../service/assignmentService';
 
-type SwitchKey = (typeof SETTING_OPTIONS)[number]['key'];
-
 /**
- * Settings tab ViewModel. The settings are loaded for the chosen assignment (nothing is
- * hard-coded in the screen), edited as a draft, and saved back.
+ * Settings tab ViewModel. Values AND the list of switches / answer-sheet options / limits come from
+ * the server (`values` + `schema`) for the chosen assignment; the draft is edited and saved back.
  */
-export const useAssignmentSettingsViewModel = (assignments: Assignment[]) => {
+export const useAssignmentSettingsViewModel = (assignments: Assignment[], canEdit: boolean) => {
   const api = useApi(AssignmentService.getSettings);
   const { execute, data, loading, error } = api;
 
@@ -45,25 +39,27 @@ export const useAssignmentSettingsViewModel = (assignments: Assignment[]) => {
 
   useEffect(() => {
     if (data) {
-      setDraft(data);
-      setTimeText(String(data.timePerQuestion));
+      setDraft(data.values);
+      setTimeText(String(data.values.timePerQuestion));
     }
   }, [data]);
 
-  const minutes = Number.parseInt(timeText, 10);
-  const timeValid = Number.isInteger(minutes) && minutes >= 1 && minutes <= 999 && String(minutes) === timeText.trim();
+  const schema = data?.schema ?? null;
+  const rule = schema?.timePerQuestion ?? { min: 1, max: 999, label: '' };
+  const minutes = wholeNumber(timeText, rule.min, rule.max);
+  const timeValid = minutes !== null;
 
   const current = useMemo(
     () => (draft && timeValid ? { ...draft, timePerQuestion: minutes } : draft),
     [draft, timeValid, minutes],
   );
-  const dirty = !!data && !!current && JSON.stringify(current) !== JSON.stringify(data);
+  const dirty = !!data && !!current && JSON.stringify(current) !== JSON.stringify(data.values);
 
-  const toggle = useCallback((key: SwitchKey) => {
-    setDraft(d => (d ? { ...d, [key]: !d[key] } : d));
+  const toggle = useCallback((key: string) => {
+    setDraft(d => (d ? { ...d, switches: { ...d.switches, [key]: !d.switches[key] } } : d));
   }, []);
 
-  const setAnswerSheet = useCallback((mode: AnswerSheetMode) => {
+  const setAnswerSheet = useCallback((mode: string) => {
     setDraft(d => (d ? { ...d, answerSheet: mode } : d));
   }, []);
 
@@ -73,14 +69,12 @@ export const useAssignmentSettingsViewModel = (assignments: Assignment[]) => {
     }
     setSaving(true);
     try {
-      const saved = await AssignmentService.saveSettings(selectedId, current);
-      setDraft(saved);
-      setTimeText(String(saved.timePerQuestion));
+      const { message } = await AssignmentService.saveSettings(selectedId, current);
       // Reload so "unsaved changes" is measured against what the server now holds
       await execute(selectedId);
-      AppAlert.show('Settings saved', 'The assignment settings were updated.', undefined, { tone: 'success' });
+      AppAlert.show('Settings saved', message, undefined, { tone: 'success' });
     } catch (e) {
-      AppAlert.show('Could not save', toApiError(e).message);
+      AppAlert.show('Could not save', errorText(e));
     } finally {
       setSaving(false);
     }
@@ -99,9 +93,12 @@ export const useAssignmentSettingsViewModel = (assignments: Assignment[]) => {
     errorMessage: !draft && error ? error.message : null,
     retry: api.retry,
     settings: draft,
+    schema,
+    canEdit,
     timeText,
     setTimeText,
     timeValid,
+    timeError: rangeMessage(rule),
     toggle,
     setAnswerSheet,
     dirty,

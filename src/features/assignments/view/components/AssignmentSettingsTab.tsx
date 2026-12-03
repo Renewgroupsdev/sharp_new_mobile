@@ -5,7 +5,6 @@ import { colors } from '../../../../core/theme/colors';
 import { AppButton, SelectSheet, StateView } from '../../../../shared/components';
 import { ChevronDownIcon, ClockIcon } from '../../../../shared/icons/ActionIcons';
 import { FileTextIcon } from '../../../../shared/icons/MenuIcons';
-import { ANSWER_SHEET_OPTIONS, SETTING_OPTIONS } from '../../model/assignment.types';
 import { useAssignmentSettingsViewModel } from '../../viewmodel/useAssignmentSettingsViewModel';
 
 type Props = { vm: ReturnType<typeof useAssignmentSettingsViewModel> };
@@ -40,12 +39,13 @@ const AssignmentSettingsTab = ({ vm }: Props) => {
         <>
           {/* Time */}
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>Time per question (minutes)</Text>
+            <Text style={styles.cardTitle}>{vm.schema?.timePerQuestion.label}</Text>
             <View style={[styles.timeBox, !vm.timeValid && styles.timeBoxError]}>
               <ClockIcon color={colors.textSecondary} size={18} />
               <TextInput
                 value={vm.timeText}
                 onChangeText={t => vm.setTimeText(t.replace(/[^0-9]/g, ''))}
+                editable={vm.canEdit}
                 keyboardType="number-pad"
                 maxLength={3}
                 style={styles.timeInput}
@@ -53,17 +53,18 @@ const AssignmentSettingsTab = ({ vm }: Props) => {
                 placeholderTextColor={colors.textMuted}
               />
             </View>
-            {!vm.timeValid ? <Text style={styles.error}>Enter a whole number from 1 to 999.</Text> : null}
+            {!vm.timeValid ? <Text style={styles.error}>{vm.timeError}</Text> : null}
           </View>
 
           {/* Options */}
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Options</Text>
-            {SETTING_OPTIONS.map(o => (
+            {vm.schema?.switches.map(o => (
               <View key={o.key} style={styles.switchRow}>
                 <Text style={styles.switchLabel}>{o.label}</Text>
                 <Switch
-                  value={vm.settings![o.key]}
+                  value={!!vm.settings!.switches[o.key]}
+                  disabled={!vm.canEdit}
                   onValueChange={() => vm.toggle(o.key)}
                   trackColor={{ false: colors.border, true: colors.primary }}
                   thumbColor="#FFFFFF"
@@ -77,12 +78,12 @@ const AssignmentSettingsTab = ({ vm }: Props) => {
           {/* Answer sheet */}
           <View style={styles.card}>
             <Text style={styles.cardTitle}>In the answer sheet</Text>
-            {ANSWER_SHEET_OPTIONS.map(o => {
+            {vm.schema?.answerSheet.map(o => {
               const on = vm.settings!.answerSheet === o.value;
               return (
                 <Pressable
                   key={o.value}
-                  onPress={() => vm.setAnswerSheet(o.value)}
+                  onPress={() => vm.canEdit && vm.setAnswerSheet(o.value)}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: on }}
                   style={[styles.radioRow, on && styles.radioRowOn]}
@@ -94,12 +95,14 @@ const AssignmentSettingsTab = ({ vm }: Props) => {
             })}
           </View>
 
-          <AppButton
-            title="Save settings"
-            onPress={vm.onSave}
-            loading={vm.saving}
-            disabled={!vm.dirty || !vm.timeValid}
-          />
+          {vm.canEdit ? (
+            <AppButton
+              title="Save settings"
+              onPress={vm.onSave}
+              loading={vm.saving}
+              disabled={!vm.dirty || !vm.timeValid}
+            />
+          ) : null}
         </>
       )}
 

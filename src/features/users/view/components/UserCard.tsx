@@ -13,9 +13,8 @@ import {
 } from '../../../../shared/icons/ActionIcons';
 import { IconProps } from '../../../../shared/icons/HeaderIcons';
 import { InstituteIcon } from '../../../../shared/icons/MenuIcons';
-import { formatSignInShort, initialsOf, ManagedUser, roleLabel, statusLabel } from '../../model/user.types';
-import { instituteName } from '../../service/userService';
-import { ROLE_AVATAR, STATUS_STYLE } from './userStyles';
+import { ALL_BATCHES, formatSignInShort, hasAction, initialsOf, ManagedUser } from '../../model/user.types';
+import { roleAvatar, statusStyle } from './userStyles';
 
 interface Props {
   user: ManagedUser;
@@ -27,18 +26,18 @@ interface Props {
   onDelete: (u: ManagedUser) => void;
 }
 
-export const StatusPill = ({ status }: { status: ManagedUser['status'] }) => {
-  const s = STATUS_STYLE[status];
+export const StatusPill = ({ status, label }: { status: string; label?: string }) => {
+  const s = statusStyle(status);
   return (
     <View style={[styles.pill, { backgroundColor: s.bg }]}>
       <View style={[styles.pillDot, { backgroundColor: s.fg }]} />
-      <Text style={[styles.pillText, { color: s.fg }]}>{statusLabel(status)}</Text>
+      <Text style={[styles.pillText, { color: s.fg }]}>{label || status}</Text>
     </View>
   );
 };
 
 export const Avatar = ({ user, size = 46 }: { user: ManagedUser; size?: number }) => {
-  const c = ROLE_AVATAR[user.role];
+  const c = roleAvatar(user.role);
   return (
     <View
       style={[
@@ -79,9 +78,9 @@ const ActionButton = ({
 /** One user in the list: who, where, status, and the five actions */
 const UserCard = ({ user, busy, onView, onEdit, onResetPassword, onToggleStatus, onDelete }: Props) => (
   <Pressable
-    onPress={() => onView(user)}
+    onPress={() => (hasAction(user, 'view') ? onView(user) : undefined)}
     accessibilityRole="button"
-    accessibilityLabel={`${user.name}, ${roleLabel(user.role)}, ${statusLabel(user.status)}`}
+    accessibilityLabel={`${user.name}, ${user.roleLabel}, ${user.statusLabel}`}
     style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
   >
     {/* Who */}
@@ -95,24 +94,24 @@ const UserCard = ({ user, busy, onView, onEdit, onResetPassword, onToggleStatus,
           {user.code} · @{user.username}
         </Text>
       </View>
-      <StatusPill status={user.status} />
+      <StatusPill status={user.status} label={user.statusLabel} />
     </View>
 
     {/* Where */}
     <View style={styles.tags}>
       <View style={styles.roleTag}>
-        <Text style={styles.roleTagText}>{roleLabel(user.role)}</Text>
+        <Text style={styles.roleTagText}>{user.roleLabel}</Text>
       </View>
       <View style={styles.tag}>
         <InstituteIcon color={colors.textSecondary} size={14} />
         <Text style={styles.tagText} numberOfLines={1}>
-          {instituteName(user.instituteId)}
+          {user.institute || 'All institutes'}
         </Text>
       </View>
       <View style={styles.tag}>
         <LayersIcon color={colors.textSecondary} size={14} />
         <Text style={styles.tagText} numberOfLines={1}>
-          {user.batch}
+          {user.batch || ALL_BATCHES}
         </Text>
       </View>
     </View>
@@ -129,21 +128,25 @@ const UserCard = ({ user, busy, onView, onEdit, onResetPassword, onToggleStatus,
         <ActivityIndicator color={colors.primary} style={styles.busy} />
       ) : (
         <View style={styles.actions}>
-          <ActionButton Icon={ViewIcon} label="View" onPress={() => onView(user)} disabled={busy} />
-          <ActionButton Icon={EditIcon} label="Edit" onPress={() => onEdit(user)} disabled={busy} />
-          <ActionButton
-            Icon={KeyIcon}
-            label="Reset password"
-            onPress={() => onResetPassword(user)}
-            disabled={busy}
-          />
-          <ActionButton
-            Icon={UserCogIcon}
-            label={user.status === 'suspended' ? 'Activate' : 'Suspend'}
-            onPress={() => onToggleStatus(user)}
-            disabled={busy}
-          />
-          <ActionButton Icon={TrashIcon} label="Delete" onPress={() => onDelete(user)} disabled={busy} />
+          {hasAction(user, 'view') ? <ActionButton Icon={ViewIcon} label="View" onPress={() => onView(user)} disabled={busy} /> : null}
+          {hasAction(user, 'edit') ? <ActionButton Icon={EditIcon} label="Edit" onPress={() => onEdit(user)} disabled={busy} /> : null}
+          {hasAction(user, 'reset_password') ? (
+            <ActionButton
+              Icon={KeyIcon}
+              label="Reset password"
+              onPress={() => onResetPassword(user)}
+              disabled={busy}
+            />
+          ) : null}
+          {user.actions.includes('suspend') || user.actions.includes('activate') ? (
+            <ActionButton
+              Icon={UserCogIcon}
+              label={user.status === 'suspended' ? 'Activate' : 'Suspend'}
+              onPress={() => onToggleStatus(user)}
+              disabled={busy}
+            />
+          ) : null}
+          {hasAction(user, 'delete') ? <ActionButton Icon={TrashIcon} label="Delete" onPress={() => onDelete(user)} disabled={busy} /> : null}
         </View>
       )}
     </View>

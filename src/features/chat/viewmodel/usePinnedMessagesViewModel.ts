@@ -11,9 +11,8 @@ import {
   ME,
   pinnedMessagesOf,
   previewText,
-  useChatAccess,
 } from '../model/chat.types';
-import { ChatStore, useChatState } from '../model/chatStore';
+import { ChatStore, useChatState, useServerChatAccess } from '../model/chatStore';
 
 export interface PinnedRow {
   id: string;
@@ -37,14 +36,15 @@ export interface PinnedSection {
  */
 export const usePinnedMessagesViewModel = (conversationId?: string) => {
   const { conversations, people, loaded } = useChatState();
-  const access = useChatAccess();
+  const access = useServerChatAccess();
 
   useEffect(() => {
     ChatStore.ensureLoaded();
-  }, []);
+    ChatStore.loadPinned(conversationId);
+  }, [conversationId]);
 
   const nameById = useCallback(
-    (id: string) => (id === ME ? 'You' : people.find(p => p.id === id)?.name),
+    (id: string, fallback?: string) => (id === ME ? 'You' : people.find(p => p.id === id)?.name ?? fallback),
     [people],
   );
 
@@ -65,7 +65,7 @@ export const usePinnedMessagesViewModel = (conversationId?: string) => {
         data: pinned.map(m => ({
           id: m.id,
           conversationId: c.id,
-          senderName: nameById(m.senderId) ?? 'Member',
+          senderName: nameById(m.senderId, m.senderName) ?? 'Member',
           type: m.type,
           text: previewText(m, ''),
           time: formatActivity(m.createdAt),

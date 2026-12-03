@@ -1,31 +1,54 @@
 import React, { ComponentType, memo } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { colors } from '../../../../core/theme/colors';
 import { formatDateRange } from '../../../../core/utils/dateUtils';
-import { EditIcon, LayersIcon, TrashIcon, ViewIcon } from '../../../../shared/icons/ActionIcons';
+import {
+  EditIcon,
+  LayersIcon,
+  TrashIcon,
+  ViewIcon,
+} from '../../../../shared/icons/ActionIcons';
 import { IconProps } from '../../../../shared/icons/HeaderIcons';
 import { InstituteIcon } from '../../../../shared/icons/MenuIcons';
-import { Batch, BatchStatus, STATUS_LABEL } from '../../model/batch.types';
+import { Batch, BatchStatus, hasAction } from '../../model/batch.types';
 
-const STATUS_STYLE: Record<BatchStatus, { bg: string; fg: string }> = {
+const STATUS_STYLE: Record<string, { bg: string; fg: string }> = {
   upcoming: { bg: colors.primarySoft, fg: colors.primary },
   in_progress: { bg: colors.successSoft, fg: '#178A52' },
   closed: { bg: '#EEF1F5', fg: colors.textSecondary },
 };
 
-export const BatchStatusPill = ({ status }: { status: BatchStatus }) => {
-  const s = STATUS_STYLE[status];
+export const BatchStatusPill = ({
+  status,
+  label,
+}: {
+  status: BatchStatus;
+  label?: string;
+}) => {
+  const s = STATUS_STYLE[status] ?? STATUS_STYLE.closed;
   return (
     <View style={[styles.pill, { backgroundColor: s.bg }]}>
       <View style={[styles.pillDot, { backgroundColor: s.fg }]} />
-      <Text style={[styles.pillText, { color: s.fg }]}>{STATUS_LABEL[status]}</Text>
+      <Text style={[styles.pillText, { color: s.fg }]}>{label ?? status}</Text>
     </View>
   );
 };
 
 export const BatchBadge = ({ size = 48 }: { size?: number }) => (
-  <View style={[styles.badge, { width: size, height: size, borderRadius: size * 0.3 }]}>
+  <View
+    style={[
+      styles.badge,
+      { width: size, height: size, borderRadius: size * 0.3 },
+    ]}
+  >
     <LayersIcon color={colors.onPrimary} size={size * 0.48} strokeWidth={2} />
   </View>
 );
@@ -53,9 +76,17 @@ const ActionButton = ({
     hitSlop={4}
     accessibilityRole="button"
     accessibilityLabel={label}
-    style={({ pressed }) => [styles.action, danger && styles.actionDanger, pressed && styles.dim]}
+    style={({ pressed }) => [
+      styles.action,
+      danger && styles.actionDanger,
+      pressed && styles.dim,
+    ]}
   >
-    <Icon color={danger ? colors.error : colors.primary} size={19} strokeWidth={2} />
+    <Icon
+      color={danger ? colors.error : colors.primary}
+      size={19}
+      strokeWidth={2}
+    />
   </Pressable>
 );
 
@@ -70,13 +101,20 @@ interface Props {
 }
 
 /** One batch: name + dates, status, numbers, seat usage and the three actions */
-const BatchCard = ({ batch: b, instituteText, busy, onView, onEdit, onDelete }: Props) => {
+const BatchCard = ({
+  batch: b,
+  instituteText,
+  busy,
+  onView,
+  onEdit,
+  onDelete,
+}: Props) => {
   const used = b.seats > 0 ? Math.min(1, b.students / b.seats) : 0;
   return (
     <Pressable
       onPress={() => onView(b)}
       accessibilityRole="button"
-      accessibilityLabel={`${b.name}, ${STATUS_LABEL[b.status]}, ${b.students} of ${b.seats} seats filled`}
+      accessibilityLabel={`${b.name}, ${b.statusLabel}, ${b.students} of ${b.seats} seats filled`}
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
     >
       <View style={styles.top}>
@@ -89,7 +127,7 @@ const BatchCard = ({ batch: b, instituteText, busy, onView, onEdit, onDelete }: 
             {formatDateRange(b.startDate, b.endDate)}
           </Text>
         </View>
-        <BatchStatusPill status={b.status} />
+        <BatchStatusPill status={b.status} label={b.statusLabel} />
       </View>
 
       <View style={styles.stats}>
@@ -99,12 +137,14 @@ const BatchCard = ({ batch: b, instituteText, busy, onView, onEdit, onDelete }: 
         <View style={styles.divider} />
         <Mini value={b.mentors} label="Mentors" />
         <View style={styles.divider} />
-        <Mini value={b.courseIds.length} label="Courses" />
+        <Mini value={b.courses.length || b.courseIds.length} label="Courses" />
       </View>
 
       <View style={styles.usage}>
         <View style={styles.track}>
-          <View style={[styles.fill, { width: `${Math.round(used * 100)}%` }]} />
+          <View
+            style={[styles.fill, { width: `${Math.round(used * 100)}%` }]}
+          />
         </View>
         <Text style={styles.usageText}>{Math.round(used * 100)}% filled</Text>
       </View>
@@ -120,9 +160,26 @@ const BatchCard = ({ batch: b, instituteText, busy, onView, onEdit, onDelete }: 
           <ActivityIndicator color={colors.primary} style={styles.busy} />
         ) : (
           <View style={styles.actions}>
-            <ActionButton Icon={ViewIcon} label="View" onPress={() => onView(b)} />
-            <ActionButton Icon={EditIcon} label="Edit" onPress={() => onEdit(b)} />
-            <ActionButton Icon={TrashIcon} label="Delete" onPress={() => onDelete(b)} danger />
+            <ActionButton
+              Icon={ViewIcon}
+              label="View"
+              onPress={() => onView(b)}
+            />
+            {hasAction(b, 'edit') ? (
+              <ActionButton
+                Icon={EditIcon}
+                label="Edit"
+                onPress={() => onEdit(b)}
+              />
+            ) : null}
+            {hasAction(b, 'delete') ? (
+              <ActionButton
+                Icon={TrashIcon}
+                label="Delete"
+                onPress={() => onDelete(b)}
+                danger
+              />
+            ) : null}
           </View>
         )}
       </View>
@@ -150,8 +207,17 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   who: { flex: 1 },
   name: { fontSize: 16, fontWeight: '800', color: colors.text },
-  sub: { marginTop: 2, fontSize: 12.5, fontWeight: '600', color: colors.textSecondary },
-  badge: { backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' },
+  sub: {
+    marginTop: 2,
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
+  badge: {
+    backgroundColor: colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
   pill: {
     flexDirection: 'row',
@@ -173,17 +239,33 @@ const styles = StyleSheet.create({
   },
   mini: { flex: 1, alignItems: 'center' },
   miniValue: { fontSize: 17, fontWeight: '800', color: colors.text },
-  miniLabel: { marginTop: 1, fontSize: 11.5, fontWeight: '600', color: colors.textMuted },
+  miniLabel: {
+    marginTop: 1,
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: colors.textMuted,
+  },
   divider: { width: 1, height: 26, backgroundColor: colors.border },
 
   usage: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  track: { flex: 1, height: 7, borderRadius: 4, backgroundColor: colors.primarySoft, overflow: 'hidden' },
+  track: {
+    flex: 1,
+    height: 7,
+    borderRadius: 4,
+    backgroundColor: colors.primarySoft,
+    overflow: 'hidden',
+  },
   fill: { height: '100%', borderRadius: 4, backgroundColor: colors.primary },
   usageText: { fontSize: 12, fontWeight: '700', color: colors.primary },
 
   bottom: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   institutes: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  institutesText: { flexShrink: 1, fontSize: 13.5, fontWeight: '700', color: colors.primary },
+  institutesText: {
+    flexShrink: 1,
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: colors.primary,
+  },
   actions: { flexDirection: 'row', gap: 8 },
   action: {
     width: 38,

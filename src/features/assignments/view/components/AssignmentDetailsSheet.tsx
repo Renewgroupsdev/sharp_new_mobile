@@ -7,6 +7,7 @@ import { AppButton, BottomSheet } from '../../../../shared/components';
 import { DownloadIcon } from '../../../../shared/icons/ActionIcons';
 import { CalendarIcon, CertificateIcon, FileTextIcon } from '../../../../shared/icons/MenuIcons';
 import { Assignment, fileSize } from '../../model/assignment.types';
+import { can } from '../../model/common.types';
 import { StatusPill } from './AssignmentCard';
 
 interface Props {
@@ -34,7 +35,9 @@ const AssignmentDetailsSheet = ({ assignment: a, onClose, onDelete, onDownload }
       a ? (
         <>
           <AppButton title="Close" variant="outline" onPress={onClose} style={styles.flex} />
-          <AppButton title="Delete" variant="danger" onPress={() => onDelete(a)} style={styles.flex} />
+          {can(a.actions, 'delete') ? (
+            <AppButton title="Delete" variant="danger" onPress={() => onDelete(a)} style={styles.flex} />
+          ) : null}
         </>
       ) : undefined
     }
@@ -80,14 +83,16 @@ const AssignmentDetailsSheet = ({ assignment: a, onClose, onDelete, onDownload }
               <Text style={[styles.fileName, styles.flex]} numberOfLines={2}>
                 {a.attachment.name} <Text style={styles.muted}>({fileSize(a.attachment.sizeKb)})</Text>
               </Text>
-              <Pressable
-                onPress={() => onDownload(a)}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.download, pressed && styles.pressed]}
-              >
-                <DownloadIcon color={colors.primary} size={16} strokeWidth={2.2} />
-                <Text style={styles.downloadText}>Download</Text>
-              </Pressable>
+              {can(a.actions, 'download') ? (
+                <Pressable
+                  onPress={() => onDownload(a)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.download, pressed && styles.pressed]}
+                >
+                  <DownloadIcon color={colors.primary} size={16} strokeWidth={2.2} />
+                  <Text style={styles.downloadText}>Download</Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : (
             <Text style={styles.muted}>No document attached.</Text>

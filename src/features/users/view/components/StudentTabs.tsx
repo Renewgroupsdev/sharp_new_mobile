@@ -8,6 +8,7 @@ import { formatSignIn } from '../../model/user.types';
 import {
   AttendanceSummary,
   LearningCourse,
+  LearningData,
   StudentCertificate,
 } from '../../model/studentProfile.types';
 import QrCode from './QrCode';
@@ -83,16 +84,17 @@ const CourseCard = ({ course }: { course: LearningCourse }) => {
   );
 };
 
-export const LearningTab = ({ courses }: { courses: LearningCourse[] }) => {
-  const completed = courses.filter(c => c.status === 'completed').length;
-  const avg = courses.length ? Math.round(courses.reduce((s, c) => s + c.progress, 0) / courses.length) : 0;
+export const LearningTab = ({ data }: { data: LearningData }) => {
+  const { courses, stats } = data;
   return (
     <View style={styles.gap}>
-      <View style={styles.statRow}>
-        <Stat value={String(courses.length)} label="Courses" />
-        <Stat value={`${avg}%`} label="Avg progress" tone={colors.success} />
-        <Stat value={String(completed)} label="Completed" />
-      </View>
+      {stats.length > 0 ? (
+        <View style={styles.statRow}>
+          {stats.map(s => (
+            <Stat key={s.key} value={String(s.value)} label={s.label} />
+          ))}
+        </View>
+      ) : null}
       {courses.length === 0 ? <Empty text="Not enrolled in any course yet." /> : courses.map(c => <CourseCard key={c.id} course={c} />)}
     </View>
   );
@@ -225,14 +227,16 @@ const CertificateCard = ({
             <Text style={styles.actionText}>View certificate</Text>
           </Pressable>
         ) : null}
-        <Pressable
-          onPress={() => onOpenLink(cert.qrLink)}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
-        >
-          <DownloadIcon color={colors.primary} size={17} strokeWidth={2.2} />
-          <Text style={styles.actionText}>QR link</Text>
-        </Pressable>
+        {cert.actions.includes('download') && cert.qrLink ? (
+          <Pressable
+            onPress={() => onOpenLink(cert.qrLink)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.actionBtn, pressed && styles.pressed]}
+          >
+            <DownloadIcon color={colors.primary} size={17} strokeWidth={2.2} />
+            <Text style={styles.actionText}>QR link</Text>
+          </Pressable>
+        ) : null}
       </View>
     </View>
   );

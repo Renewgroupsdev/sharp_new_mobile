@@ -4,33 +4,26 @@ import { Linking } from 'react-native';
 import { useApi } from '../../../core/hooks/useApi';
 import { NavigationService } from '../../../navigation/navigationRef';
 import { AppAlert } from '../../../shared/alert';
-import { hasProfile } from '../model/user.types';
 import { StudentProfileService } from '../service/studentProfileService';
 import { UserService } from '../service/userService';
 
-export type ProfileTab = 'details' | 'biography' | 'learning' | 'attendance' | 'certificates';
-
-const TAB_LABELS: Record<ProfileTab, string> = {
-  details: 'Details',
-  biography: 'Biography',
-  learning: 'Learning',
-  attendance: 'Attendance',
-  certificates: 'Certificates',
-};
+/** "details" and "biography" are local; the others (learning, attendance, certificates...) come from the server */
+export type ProfileTab = string;
 
 /**
- * User profile ViewModel. Everyone gets Details; roles with a public profile also get
- * Biography; only STUDENTS get Learning, Attendance and Certificates.
+ * User profile ViewModel. Everyone gets Details; roles with a public profile also get Biography;
+ * Learning / Attendance / Certificates show only when the server sends `tabs` (students).
  * A student tab loads its data the first time it is opened.
  */
 export const useUserProfileViewModel = (userId: string) => {
-  const userApi = useApi(UserService.get);
+  const userApi = useApi(UserService.detail);
   const learningApi = useApi(StudentProfileService.learning);
   const attendanceApi = useApi(StudentProfileService.attendance);
   const certificatesApi = useApi(StudentProfileService.certificates);
 
   const [tab, setTab] = useState<ProfileTab>('details');
-  const user = userApi.data;
+  const detail = userApi.data;
+  const user = detail?.user ?? null;
   const { execute: loadUser } = userApi;
 
   useEffect(() => {
@@ -41,15 +34,13 @@ export const useUserProfileViewModel = (userId: string) => {
     if (!user) {
       return [];
     }
-    const list: ProfileTab[] = ['details'];
-    if (hasProfile(user.role)) {
-      list.push('biography');
+    const list = [{ key: 'details', label: 'Details' }];
+    if (user.hasProfile) {
+      list.push({ key: 'biography', label: 'Biography' });
     }
-    if (user.role === 'student') {
-      list.push('learning', 'attendance', 'certificates');
-    }
-    return list.map(key => ({ key, label: TAB_LABELS[key] }));
-  }, [user]);
+    (detail?.tabs ?? []).forEach(t => list.push({ key: t.key, label: t.label }));
+    return list;
+  }, [user, detail]);
 
   const { execute: loadLearning, data: learning } = learningApi;
   const { execute: loadAttendance, data: attendance } = attendanceApi;
@@ -77,6 +68,8 @@ export const useUserProfileViewModel = (userId: string) => {
 
   return {
     user,
+    /** Text of the profile QR code (from the server), null = no QR */
+    qrText: detail?.qrText ?? null,
     userLoading: userApi.loading && !user,
     userError: !user && userApi.error ? userApi.error.message : null,
     retryUser: userApi.retry,

@@ -1,51 +1,41 @@
-import { Institute, InstituteFormErrors, InstituteFormValues } from './institute.types';
-
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-
-/** Accepts mobiles and landlines: "+91 452 2300000", "98430 00007", "0452-2300000" */
-const phoneDigits = (v: string) => v.replace(/[\s\-()+]/g, '');
+import { FormField, InstituteFormErrors, InstituteFormValues } from './institute.types';
 
 /**
- * Checks the Create / Edit institute form.
- * `others` = every other institute, for the duplicate-name check.
+ * Quick checks before sending, built from the form schema (required, min / max / pattern).
+ * The server stays the judge (duplicate name...): its 422 messages show under the fields.
  */
-export const validateInstituteForm = (
-  v: InstituteFormValues,
-  others: Institute[],
-): InstituteFormErrors => {
+export const validateInstituteForm = (v: InstituteFormValues, fields: FormField[]): InstituteFormErrors => {
   const e: InstituteFormErrors = {};
-
-  const name = v.name.trim();
-  if (!name) {
-    e.name = 'Enter the college / institute name.';
-  } else if (name.length < 3) {
-    e.name = 'Name is too short.';
-  } else if (others.some(i => i.name.trim().toLowerCase() === name.toLowerCase())) {
-    e.name = 'This institute already exists.';
-  }
-
-  if (!v.city.trim()) {
-    e.city = 'Enter the city.';
-  }
-
-  if (!v.principal.trim()) {
-    e.principal = 'Enter the principal / point of contact.';
-  }
-
-  const phone = v.phone.trim();
-  if (!phone) {
-    e.phone = 'Enter the phone number.';
-  } else if (!/^\d{10,13}$/.test(phoneDigits(phone))) {
-    e.phone = 'Enter a valid phone number (10–13 digits).';
-  }
-
-  const email = v.email.trim();
-  if (!email) {
-    e.email = 'Enter the email address.';
-  } else if (!EMAIL_RE.test(email)) {
-    e.email = 'Enter a valid email address.';
-  }
-
+  fields.forEach(f => {
+    const key = f.key as keyof InstituteFormValues;
+    if (!(key in v) || key === 'active') {
+      return;
+    }
+    const text = String(v[key] ?? '').trim();
+    if (!text) {
+      if (f.required) {
+        e[key] = `${f.label} is required.`;
+      }
+      return;
+    }
+    const rules = f.validation;
+    if (!rules) {
+      return;
+    }
+    if (rules.min != null && text.length < rules.min) {
+      e[key] = `${f.label} needs at least ${rules.min} characters.`;
+    } else if (rules.max != null && text.length > rules.max) {
+      e[key] = `${f.label} can be at most ${rules.max} characters.`;
+    } else if (rules.pattern) {
+      try {
+        if (!new RegExp(rules.pattern).test(text)) {
+          e[key] = `${f.label} is not valid.`;
+        }
+      } catch {
+        // bad pattern from the server: let the server decide
+      }
+    }
+  });
   return e;
 };
 

@@ -12,7 +12,19 @@ import { SCREEN_REQUIREMENTS } from './screenRegistry';
  *  3. Tabs the role lacks permission for are removed.
  *  4. No tab left -> RESTRICTED config.
  */
-export const resolveNavConfig = (user: RoleSource | null | undefined): AppNavConfig => {
+export const resolveNavConfig = (
+  user: (RoleSource & { nav?: Partial<AppNavConfig> }) | null | undefined,
+): AppNavConfig => {
+  // The server decides the tabs and the dashboard of the role (login / bootstrap `nav`)
+  if (user?.nav?.tabs?.length) {
+    const served = sanitizeNavConfig({ id: `server-${resolveRole(user).key}`, dashboard: 'role', ...user.nav });
+    const granted = resolvePermissions(user);
+    const tabs = served.tabs.filter(tab => hasAll(granted, SCREEN_REQUIREMENTS[tab.screen]));
+    if (tabs.length > 0) {
+      return sanitizeNavConfig({ ...served, tabs });
+    }
+  }
+
   const { known, raw } = resolveRole(user);
 
   if (!known) {

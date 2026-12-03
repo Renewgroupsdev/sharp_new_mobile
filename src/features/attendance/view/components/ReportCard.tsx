@@ -4,7 +4,7 @@ import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from '
 import { colors } from '../../../../core/theme/colors';
 import { formatDate } from '../../../../core/utils/dateUtils';
 import { CheckIcon, CloseIcon } from '../../../../shared/icons/ActionIcons';
-import { AttendanceReport, MarkValue } from '../../model/attendance.types';
+import { AttendanceReport, MarkValue, canMark } from '../../model/attendance.types';
 import Avatar from './Avatar';
 import StatusPill from './StatusPill';
 
@@ -46,7 +46,9 @@ const ActionButton = ({
 
 /** One student report: who, what they reported, and Present / Absent buttons while pending */
 const ReportCard = ({ report, busy, onMark }: Props) => {
-  const pending = report.status === 'pending';
+  const canPresent = canMark(report.actions, 'present');
+  const canAbsent = canMark(report.actions, 'absent');
+  const hasActions = canPresent || canAbsent;
   return (
     <View style={styles.card}>
       <View style={styles.top}>
@@ -71,14 +73,14 @@ const ReportCard = ({ report, busy, onMark }: Props) => {
         <StatusPill status={report.reported} />
       </View>
 
-      {pending ? (
+      {hasActions ? (
         <View style={styles.actions}>
           {busy ? (
             <ActivityIndicator color={colors.primary} style={styles.spinner} />
           ) : (
             <>
-              <ActionButton tone="present" onPress={() => onMark(report, 'present')} />
-              <ActionButton tone="absent" onPress={() => onMark(report, 'absent')} />
+              {canPresent ? <ActionButton tone="present" onPress={() => onMark(report, 'present')} /> : null}
+              {canAbsent ? <ActionButton tone="absent" onPress={() => onMark(report, 'absent')} /> : null}
             </>
           )}
         </View>

@@ -1,15 +1,21 @@
 import { usePermissions } from '../../../core/permissions';
+import { useGalleryState } from './galleryStore';
 
 /**
- * What the logged-in user may do in the Gallery (from their role's permissions).
- * Everyone who can open the Gallery can view. Add / rename needs gallery.edit,
- * deleting needs gallery.delete. The backend must still check these too.
+ * What the logged-in user may do in the Gallery. The server `capabilities` (upload, rename,
+ * delete) win; until they arrive the role's permissions are used (gallery.edit / gallery.delete).
+ * The server re-checks every call.
  */
 export const useGalleryAccess = () => {
   const granted = usePermissions();
+  const { capabilities, loaded } = useGalleryState();
+  const fromServer = (key: string, fallback: boolean) => (loaded && key in capabilities ? capabilities[key] : fallback);
+  const edit = granted.has('gallery.edit');
   return {
-    canEdit: granted.has('gallery.edit'),
-    canDelete: granted.has('gallery.delete'),
+    /** Add files */
+    canEdit: fromServer('upload', edit),
+    canRename: fromServer('rename', edit),
+    canDelete: fromServer('delete', granted.has('gallery.delete')),
   };
 };
 

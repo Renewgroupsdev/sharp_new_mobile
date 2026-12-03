@@ -10,4 +10,6 @@ import { ComponentType } from 'react';
 export const DASHBOARD_REGISTRY: Record<string, () => ComponentType<any>> = {
   // One config-driven dashboard for every role (menu + numbers differ per role)
   role: () => require('../view/RoleDashboardScreen').default,
+  // Text-only placeholder (ob, mentor, member, institution) until their real dashboards are designed
+  role_text: () => require('../view/RoleTextDashboardScreen').default,
 };

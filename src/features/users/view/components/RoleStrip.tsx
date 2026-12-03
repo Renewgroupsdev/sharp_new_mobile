@@ -6,7 +6,7 @@ import { colors } from '../../../../core/theme/colors';
 interface Chip {
   value: string;
   label: string;
-  count: number;
+  count?: number | null;
 }
 
 interface Props {
@@ -30,13 +30,15 @@ const RoleStrip = ({ chips, value, onChange }: Props) => (
           onPress={() => onChange(chip.value)}
           accessibilityRole="tab"
           accessibilityState={{ selected: active }}
-          accessibilityLabel={`${chip.label}, ${chip.count}`}
+          accessibilityLabel={chip.count == null ? chip.label : `${chip.label}, ${chip.count}`}
           style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && styles.pressed]}
         >
           <Text style={[styles.label, active && styles.labelActive]}>{chip.label}</Text>
-          <View style={[styles.count, active && styles.countActive]}>
-            <Text style={[styles.countText, active && styles.countTextActive]}>{chip.count}</Text>
-          </View>
+          {chip.count != null ? (
+            <View style={[styles.count, active && styles.countActive]}>
+              <Text style={[styles.countText, active && styles.countTextActive]}>{chip.count}</Text>
+            </View>
+          ) : null}
         </Pressable>
       );
     })}

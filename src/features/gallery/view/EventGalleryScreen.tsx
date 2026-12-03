@@ -20,7 +20,7 @@ import { GalleryIcon, PlusIcon, TrashIcon } from '../../../shared/icons/ActionIc
 import { CalendarIcon } from '../../../shared/icons/MenuIcons';
 import { ScreenProps } from '../../../navigation/types';
 import { Routes } from '../../../navigation/routes';
-import { eventCounts } from '../model/gallery.types';
+import { allows, eventCounts } from '../model/gallery.types';
 import { useEventGalleryViewModel } from '../viewmodel/useEventGalleryViewModel';
 import GalleryOverlays from './components/GalleryOverlays';
 import MediaGrid from './components/MediaGrid';
@@ -33,7 +33,10 @@ const EventGalleryScreen = ({ route }: ScreenProps<typeof Routes.GalleryEvent>) 
   const { actions, event } = vm;
   const { access } = actions;
 
-  const addButton = access.canEdit && event ? (
+  const canAdd = event ? allows(event.actions, 'upload', access.canEdit) : false;
+  const canDeleteEvent = event ? allows(event.actions, 'delete', access.canDelete) : false;
+
+  const addButton = canAdd && event ? (
     <Pressable
       onPress={() => actions.openUpload(event.id)}
       hitSlop={6}
@@ -89,9 +92,9 @@ const EventGalleryScreen = ({ route }: ScreenProps<typeof Routes.GalleryEvent>) 
             </View>
             {event.description ? <Text style={styles.description}>{event.description}</Text> : null}
 
-            {access.canEdit || access.canDelete ? (
+            {canAdd || canDeleteEvent ? (
               <View style={styles.buttons}>
-                {access.canEdit ? (
+                {canAdd ? (
                   <Pressable
                     onPress={() => actions.openUpload(event.id)}
                     accessibilityRole="button"
@@ -101,7 +104,7 @@ const EventGalleryScreen = ({ route }: ScreenProps<typeof Routes.GalleryEvent>) 
                     <Text style={styles.addText}>Add photos</Text>
                   </Pressable>
                 ) : null}
-                {access.canDelete ? (
+                {canDeleteEvent ? (
                   actions.busyId === event.id ? (
                     <ActivityIndicator color={colors.primary} style={styles.deleting} />
                   ) : (
@@ -126,7 +129,7 @@ const EventGalleryScreen = ({ route }: ScreenProps<typeof Routes.GalleryEvent>) 
               all
               items={event.items}
               busyId={actions.busyId}
-              canEdit={access.canEdit}
+              canEdit={access.canRename}
               canDelete={access.canDelete}
               onOpen={index => actions.openViewer(event.id, index)}
               onEdit={item => actions.openEdit(event.id, item.id)}

@@ -5,11 +5,17 @@ import { getSessionUser, subscribeSessionUser } from '../../features/login/model
 import { Permission } from './permissions';
 import { ROLE_PERMISSIONS } from './rolePermissions';
 
-export type PermissionSet = ReadonlySet<Permission>;
-const NONE: PermissionSet = new Set<Permission>();
+export type PermissionSet = ReadonlySet<string>;
+const NONE: PermissionSet = new Set<string>();
 
-/** Permissions of a user, from the role table. Unknown role -> none. */
-export const resolvePermissions = (user?: RoleSource | null): PermissionSet => {
+/**
+ * Permissions of a user: the list the server sent (login / bootstrap `permissions`) wins.
+ * Without one, the local role table is used. Unknown role -> none.
+ */
+export const resolvePermissions = (user?: (RoleSource & { permissions?: string[] }) | null): PermissionSet => {
+  if (Array.isArray(user?.permissions)) {
+    return new Set(user.permissions);
+  }
   const { known } = resolveRole(user);
   return known ? new Set(ROLE_PERMISSIONS[known] ?? []) : NONE;
 };

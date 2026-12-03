@@ -1,230 +1,145 @@
-import { ApiError } from '../../../core/api';
+import { Api, ApiEnvelope, ListData, unwrap, unwrapFull } from '../../../core/api';
+import { GroupSummary, ListParams, ListResult, Question } from '../../assignments/model/common.types';
+import {
+  baseSettingsPayload,
+  mapBaseSettings,
+  mapGroup,
+  mapList,
+  mapQuestion,
+  mapSchema,
+  num,
+  RawGroup,
+  RawQuestion,
+  RawSettingsSchema,
+  str,
+  strings,
+} from '../../assignments/service/mappers';
 import {
   Assessment,
+  AssessmentDetail,
   AssessmentSettings,
-  DEFAULT_ASSESSMENT_SETTINGS,
-  Question,
-  QuestionGroup,
+  AssessmentSettingsData,
+  AssessmentStatus,
 } from '../model/assessment.types';
 
-/**
- * true  = sample data kept in memory (no assessment API yet)
- * false = real API. Replace each mock branch below with an Api call, e.g.
- *           listAssessments -> Api.get(ENDPOINTS.ASSESSMENTS)
- *           listGroups      -> Api.get(ENDPOINTS.ASSESSMENT_GROUPS)
- *           listQuestions   -> Api.get(ENDPOINTS.ASSESSMENT_QUESTIONS)
- *           getSettings     -> Api.get(`${ENDPOINTS.ASSESSMENTS}/${id}/settings`)
- *           saveSettings    -> Api.put(`${ENDPOINTS.ASSESSMENTS}/${id}/settings`, settings)
- *           remove*         -> Api.delete(`${ENDPOINTS.ASSESSMENTS}/${id}`) (and the group / question twins)
- *         and map the server's fields to the types. Screens and view models stay unchanged.
- */
-const USE_MOCK = true;
+/** Paths without the role prefix: the API client adds `{role_id}/` itself */
+const ASSESSMENTS = 'assessments';
+const GROUPS = 'assessment-groups';
+const QUESTIONS = 'assessment-questions';
+const assessmentPath = (id: string) => `${ASSESSMENTS}/${id}`;
+const settingsPath = (id: string) => `${ASSESSMENTS}/${id}/settings`;
 
-let assessments: Assessment[] = [
-  {
-    id: '2',
-    title: 'Module 1 Assessment: Email and presentation',
-    course: 'Professional Communication Skills',
-    module: 'Introductions and first impressions',
-    topic: '',
-    passPercent: 60,
-    status: 'published',
-    groupIds: ['g1'],
-  },
-  {
-    id: '4',
-    title: 'Assessment 1 - HTML basics',
-    course: 'HTML5, CSS3 and JavaScript Foundations',
-    module: 'Semantic HTML and page structure',
-    topic: 'Html tag structure',
-    passPercent: 60,
-    status: 'published',
-    groupIds: ['g1', 'g2'],
-  },
-  {
-    id: '5',
-    title: 'Leadership checkpoint',
-    course: 'Leadership Basics',
-    module: 'Leading a small team',
-    topic: '',
-    passPercent: 50,
-    status: 'draft',
-    groupIds: [],
-  },
-  {
-    id: '6',
-    title: 'Communication final test',
-    course: 'Professional Communication Skills',
-    module: 'Professional writing',
-    topic: '',
-    passPercent: 70,
-    status: 'closed',
-    groupIds: ['g2'],
-  },
-];
+interface RawAssessment {
+  id: string | number;
+  title: string;
+  course?: string;
+  module?: string;
+  topic?: string;
+  pass_percent?: number;
+  status: string;
+  group_ids?: (string | number)[];
+  marks?: number;
+  questions?: number;
+  actions?: string[];
+}
 
-let groups: QuestionGroup[] = [
-  { id: 'g1', name: 'Assessment qbank' },
-  { id: 'g2', name: 'Web basics' },
-  { id: 'g3', name: 'Leadership questions' },
-];
+const mapAssessment = (r: RawAssessment): Assessment => ({
+  id: str(r.id),
+  title: str(r.title),
+  course: str(r.course),
+  module: str(r.module),
+  topic: str(r.topic),
+  passPercent: num(r.pass_percent),
+  status: str(r.status) as AssessmentStatus,
+  groupIds: strings(r.group_ids),
+  marks: num(r.marks),
+  questions: num(r.questions),
+  actions: strings(r.actions),
+});
 
-let questions: Question[] = [
-  {
-    id: 'q1',
-    groupId: 'g1',
-    text: 'What is PHP?',
-    type: 'multiple',
-    marks: 1,
-    options: [
-      { text: 'A server-side scripting language', correct: true },
-      { text: 'A database', correct: false },
-      { text: 'A web browser', correct: false },
-    ],
-  },
-  {
-    id: 'q2',
-    groupId: 'g1',
-    text: 'Write a short email asking your mentor for a meeting.',
-    type: 'long',
-    marks: 5,
-    options: [],
-  },
-  {
-    id: 'q3',
-    groupId: 'g2',
-    text: 'HTML stands for Hyper Text Markup Language.',
-    type: 'truefalse',
-    marks: 1,
-    options: [
-      { text: 'True', correct: true },
-      { text: 'False', correct: false },
-    ],
-  },
-  {
-    id: 'q4',
-    groupId: 'g2',
-    text: 'Which tag holds the main page heading?',
-    type: 'single',
-    marks: 1,
-    options: [
-      { text: '<h1>', correct: true },
-      { text: '<p>', correct: false },
-      { text: '<div>', correct: false },
-    ],
-  },
-];
-
-/** Saved settings per assessment id; an assessment with none gets its own groups as the default */
-const settingsById: Record<string, AssessmentSettings> = {};
-
-const delay = <T>(value: () => T, signal?: AbortSignal, ms = 400) =>
-  new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      try {
-        resolve(value());
-      } catch (e) {
-        reject(e);
-      }
-    }, ms);
-    signal?.addEventListener('abort', () => {
-      clearTimeout(timer);
-      reject(new ApiError('cancelled', 'Request cancelled.'));
-    });
-  });
-
-const notReady = () => new ApiError('unknown', 'Assessment API is not configured yet.');
-
-const assessmentOrThrow = (id: string) => {
-  const found = assessments.find(a => a.id === id);
-  if (!found) {
-    throw new ApiError('client', 'Assessment not found.', 404);
-  }
-  return found;
-};
+const get = <T>(path: string, signal: AbortSignal | undefined, params?: ListParams) =>
+  Api.get<ApiEnvelope<T>>(path, { params: params && { per_page: 100, ...params }, signal });
 
 export const AssessmentService = {
-  /** signal first, so it works directly with useApi() */
-  listAssessments(signal?: AbortSignal): Promise<Assessment[]> {
-    return USE_MOCK ? delay(() => [...assessments], signal, 600) : Promise.reject(notReady());
+  /** signal first, so it works directly with useApi(). Search and filters go as query params. */
+  async listAssessments(signal?: AbortSignal, params: ListParams = {}): Promise<ListResult<Assessment>> {
+    const res = await get<ListData<RawAssessment>>(ASSESSMENTS, signal, params);
+    return mapList(res, mapAssessment);
   },
 
-  listGroups(signal?: AbortSignal): Promise<QuestionGroup[]> {
-    return USE_MOCK ? delay(() => [...groups], signal, 450) : Promise.reject(notReady());
+  async listGroups(signal?: AbortSignal, params: ListParams = {}): Promise<ListResult<GroupSummary>> {
+    const res = await get<ListData<RawGroup>>(GROUPS, signal, params);
+    return mapList(res, mapGroup);
   },
 
-  listQuestions(signal?: AbortSignal): Promise<Question[]> {
-    return USE_MOCK ? delay(() => [...questions], signal, 450) : Promise.reject(notReady());
+  /** Question bank. Filters: group, type, search. */
+  async listQuestions(signal?: AbortSignal, params: ListParams = {}): Promise<ListResult<Question>> {
+    const res = await get<ListData<RawQuestion>>(QUESTIONS, signal, params);
+    return mapList(res, mapQuestion);
+  },
+
+  /** One assessment with its groups and questions */
+  async getAssessment(signal: AbortSignal | undefined, id: string): Promise<AssessmentDetail> {
+    const res = await get<{
+      item: RawAssessment;
+      groups?: RawGroup[];
+      questions?: RawQuestion[];
+      actions?: string[];
+    }>(assessmentPath(id), signal);
+    const data = unwrap(res);
+    return {
+      item: mapAssessment(data.item),
+      groups: (data.groups ?? []).map(mapGroup),
+      questions: (data.questions ?? []).map(mapQuestion),
+      actions: strings(data.actions),
+    };
   },
 
   /** Settings of one assessment. signal first, id second, for useApi(). */
-  getSettings(signal: AbortSignal | undefined, id: string): Promise<AssessmentSettings> {
-    return USE_MOCK
-      ? delay(
-          () => {
-            const a = assessmentOrThrow(id);
-            // Pass % and groups always come from the assessment itself
-            return {
-              ...DEFAULT_ASSESSMENT_SETTINGS,
-              ...settingsById[id],
-              groupIds: a.groupIds,
-              passPercent: a.passPercent,
-            };
-          },
-          signal,
-          350,
-        )
-      : Promise.reject(notReady());
+  async getSettings(signal: AbortSignal | undefined, id: string): Promise<AssessmentSettingsData> {
+    const res = await get<{
+      values: Record<string, unknown>;
+      schema?: RawSettingsSchema;
+      total_marks?: number;
+    }>(settingsPath(id), signal);
+    const data = unwrap(res);
+    const groups = (data.schema?.groups ?? []).map(mapGroup);
+    return {
+      values: {
+        ...mapBaseSettings(data.values),
+        passPercent: num(data.values?.pass_percent, 1),
+        groupIds: strings(data.values?.group_ids),
+      },
+      schema: {
+        ...mapSchema(data.schema),
+        groups,
+        totalMarks: num(data.total_marks ?? data.schema?.total_marks),
+      },
+    };
   },
 
-  saveSettings(id: string, settings: AssessmentSettings): Promise<AssessmentSettings> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => {
-      const a = assessmentOrThrow(id);
-      settingsById[id] = { ...settings };
-      assessments = assessments.map(x =>
-        x.id === id ? { ...a, passPercent: settings.passPercent, groupIds: settings.groupIds } : x,
-      );
-      return { ...settings };
-    }, undefined, 500);
+  /** Returns the server message */
+  async saveSettings(id: string, settings: AssessmentSettings): Promise<string> {
+    const res = await Api.put<ApiEnvelope<{ values: Record<string, unknown> }>>(settingsPath(id), {
+      values: {
+        ...baseSettingsPayload(settings),
+        pass_percent: settings.passPercent,
+        group_ids: settings.groupIds,
+      },
+    });
+    return unwrapFull(res).message;
   },
 
-  removeAssessment(id: string): Promise<void> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => {
-      assessmentOrThrow(id);
-      assessments = assessments.filter(a => a.id !== id);
-    }, undefined, 300);
+  /** Delete calls return the server message ("Assessment deleted."). A 409 throws with its message. */
+  async removeAssessment(id: string): Promise<string> {
+    return unwrapFull(await Api.delete<ApiEnvelope<unknown>>(assessmentPath(id))).message;
   },
 
-  /** A group still used by an assessment cannot be deleted */
-  removeGroup(id: string): Promise<void> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => {
-      const used = assessments.filter(a => a.groupIds.includes(id)).length;
-      if (used > 0) {
-        throw new ApiError(
-          'client',
-          `This group is used by ${used} assessment${used > 1 ? 's' : ''}. Remove it from them first.`,
-        );
-      }
-      groups = groups.filter(g => g.id !== id);
-      questions = questions.filter(q => q.groupId !== id);
-    }, undefined, 300);
+  async removeGroup(id: string): Promise<string> {
+    return unwrapFull(await Api.delete<ApiEnvelope<unknown>>(`${GROUPS}/${id}`)).message;
   },
 
-  removeQuestion(id: string): Promise<void> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => {
-      questions = questions.filter(q => q.id !== id);
-    }, undefined, 300);
+  async removeQuestion(id: string): Promise<string> {
+    return unwrapFull(await Api.delete<ApiEnvelope<unknown>>(`${QUESTIONS}/${id}`)).message;
   },
 };

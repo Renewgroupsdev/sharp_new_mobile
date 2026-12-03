@@ -5,19 +5,19 @@ import { colors } from '../../../../core/theme/colors';
 import { EditIcon, TrashIcon, ViewIcon } from '../../../../shared/icons/ActionIcons';
 import { IconProps } from '../../../../shared/icons/HeaderIcons';
 import { PhoneIcon, UserIcon, UsersIcon } from '../../../../shared/icons/MenuIcons';
-import { Institute, InstituteStatus, statusLabel } from '../../model/institute.types';
+import { Institute, InstituteStatus } from '../../model/institute.types';
 
 const STATUS_STYLE: Record<InstituteStatus, { bg: string; fg: string }> = {
   active: { bg: colors.successSoft, fg: '#178A52' },
   inactive: { bg: '#EEF1F5', fg: colors.textSecondary },
 };
 
-export const StatusPill = ({ status }: { status: InstituteStatus }) => {
-  const s = STATUS_STYLE[status];
+export const StatusPill = ({ status, label }: { status: InstituteStatus; label?: string }) => {
+  const s = STATUS_STYLE[status] ?? STATUS_STYLE.inactive;
   return (
     <View style={[styles.pill, { backgroundColor: s.bg }]}>
       <View style={[styles.pillDot, { backgroundColor: s.fg }]} />
-      <Text style={[styles.pillText, { color: s.fg }]}>{statusLabel(status)}</Text>
+      <Text style={[styles.pillText, { color: s.fg }]}>{label || status}</Text>
     </View>
   );
 };
@@ -82,7 +82,7 @@ const InstituteCard = ({ institute: i, busy, onView, onEdit, onDelete }: Props) 
   <Pressable
     onPress={() => onView(i)}
     accessibilityRole="button"
-    accessibilityLabel={`${i.name}, ${i.city}, ${statusLabel(i.status)}`}
+    accessibilityLabel={`${i.name}, ${i.city}, ${i.statusLabel || i.status}`}
     style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
   >
     <View style={styles.top}>
@@ -95,7 +95,7 @@ const InstituteCard = ({ institute: i, busy, onView, onEdit, onDelete }: Props) 
           {i.code} · {i.city}
         </Text>
       </View>
-      <StatusPill status={i.status} />
+      <StatusPill status={i.status} label={i.statusLabel} />
     </View>
 
     <View style={styles.details}>

@@ -1,112 +1,103 @@
-import { ApiError } from '../../../core/api';
+import { Api, ApiEnvelope, StatDef, unwrap } from '../../../core/api';
 import {
   AttendanceSummary,
   LearningCourse,
+  LearningData,
   StudentCertificate,
 } from '../model/studentProfile.types';
 
-/**
- * true  = sample data (no student-profile API yet)
- * false = real API. Replace each mock branch with an Api call, e.g.
- *           learning     -> Api.get(`${ENDPOINTS.USERS}/${userId}/learning`)
- *           attendance   -> Api.get(`${ENDPOINTS.USERS}/${userId}/attendance`)
- *           certificates -> Api.get(`${ENDPOINTS.USERS}/${userId}/certificates`)
- *         and map the server's fields to the types in model/studentProfile.types.ts.
- *         The same sample is returned for every student for now.
- */
-const USE_MOCK = true;
+// Paths WITHOUT the role prefix: the API client adds `{role_id}/`.
+const USERS = 'users';
+const learningPath = (userId: string) => `${USERS}/${userId}/learning`;
+const attendancePath = (userId: string) => `${USERS}/${userId}/attendance`;
+const certificatesPath = (userId: string) => `${USERS}/${userId}/certificates`;
 
-const delay = <T>(value: () => T, signal?: AbortSignal, ms = 450) =>
-  new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => resolve(value()), ms);
-    signal?.addEventListener('abort', () => {
-      clearTimeout(timer);
-      reject(new ApiError('cancelled', 'Request cancelled.'));
-    });
-  });
+interface RawLearning {
+  items?: {
+    id: string | number;
+    title?: string;
+    status?: string;
+    progress?: number;
+    materials_completed?: number;
+    last_accessed?: string | null;
+    modules?: { id: string | number; title?: string; done?: number; total?: number }[];
+  }[];
+  stats?: StatDef[];
+}
 
-const notReady = () => new ApiError('unknown', 'Student profile API is not configured yet.');
+interface RawAttendance {
+  summary?: { days?: number; present?: number; absent?: number; percent?: number };
+  items?: { date: string; status: string; marked_by?: string | null }[];
+}
 
-const VERIFY_URL = 'https://sharp.example.com/verify';
-
-const COURSES: LearningCourse[] = [
-  {
-    id: 'co1',
-    title: 'Professional Communication Skills',
-    status: 'in_progress',
-    progress: 50,
-    materialsCompleted: 3,
-    lastAccessed: '2026-11-27T05:30:00',
-    modules: [
-      { id: 'm1', title: 'Introductions and first impressions', done: 3, total: 3 },
-      { id: 'm2', title: 'Professional writing', done: 0, total: 3 },
-    ],
-  },
-  {
-    id: 'co2',
-    title: 'Leadership Basics',
-    status: 'completed',
-    progress: 100,
-    materialsCompleted: 1,
-    lastAccessed: '2026-11-27T05:30:00',
-    modules: [{ id: 'm3', title: 'Leading a small team', done: 1, total: 1 }],
-  },
-];
-
-const ATTENDANCE: AttendanceSummary = {
-  days: 7,
-  present: 6,
-  absent: 1,
-  percent: 86,
-  records: [
-    { date: '2026-12-02', status: 'present', markedBy: 'Student report' },
-    { date: '2026-12-01', status: 'present', markedBy: 'Dinesh (Mentor)' },
-    { date: '2026-11-30', status: 'present', markedBy: 'Student report' },
-    { date: '2026-11-29', status: 'absent', markedBy: 'Diya Raman (Admin)' },
-    { date: '2026-11-28', status: 'present', markedBy: 'Student report' },
-    { date: '2026-11-27', status: 'present', markedBy: 'Student report' },
-    { date: '2026-11-26', status: 'present', markedBy: 'Student report' },
-  ],
-};
-
-const CERTIFICATES: StudentCertificate[] = [
-  {
-    id: 'ce1',
-    course: 'Professional Communication Skills',
-    score: null,
-    attendance: null,
-    courseStatus: 'in_progress',
-    progress: 50,
-    certificateStatus: 'not_issued',
-    number: null,
-    issuedOn: null,
-    qrLink: `${VERIFY_URL}/course/co1`,
-  },
-  {
-    id: 'ce2',
-    course: 'Leadership Basics',
-    score: null,
-    attendance: 5,
-    courseStatus: 'completed',
-    progress: 100,
-    certificateStatus: 'issued',
-    number: 'SHARP-2026-00018',
-    issuedOn: '2026-11-27',
-    qrLink: `${VERIFY_URL}/SHARP-2026-00018`,
-  },
-];
+interface RawCertificates {
+  items?: {
+    id: string | number;
+    course?: string;
+    score?: number | null;
+    attendance?: number | null;
+    course_status?: string;
+    progress?: number;
+    certificate_status?: string;
+    number?: string | null;
+    issued_on?: string | null;
+    qr_link?: string | null;
+    actions?: string[] | null;
+  }[];
+}
 
 export const StudentProfileService = {
   /** signal first, so it works with useApi(); userId is the 2nd argument */
-  learning(signal: AbortSignal | undefined, _userId: string): Promise<LearningCourse[]> {
-    return USE_MOCK ? delay(() => COURSES, signal) : Promise.reject(notReady());
+  async learning(signal: AbortSignal | undefined, userId: string): Promise<LearningData> {
+    const data = unwrap(await Api.get<ApiEnvelope<RawLearning>>(learningPath(userId), { signal }));
+    const courses: LearningCourse[] = (data.items ?? []).map(c => ({
+      id: String(c.id),
+      title: c.title ?? '',
+      status: c.status === 'completed' ? 'completed' : 'in_progress',
+      progress: c.progress ?? 0,
+      materialsCompleted: c.materials_completed ?? 0,
+      lastAccessed: c.last_accessed ?? null,
+      modules: (c.modules ?? []).map(m => ({
+        id: String(m.id),
+        title: m.title ?? '',
+        done: m.done ?? 0,
+        total: m.total ?? 0,
+      })),
+    }));
+    return { courses, stats: data.stats ?? [] };
   },
 
-  attendance(signal: AbortSignal | undefined, _userId: string): Promise<AttendanceSummary> {
-    return USE_MOCK ? delay(() => ATTENDANCE, signal) : Promise.reject(notReady());
+  async attendance(signal: AbortSignal | undefined, userId: string): Promise<AttendanceSummary> {
+    const data = unwrap(await Api.get<ApiEnvelope<RawAttendance>>(attendancePath(userId), { signal }));
+    return {
+      days: data.summary?.days ?? 0,
+      present: data.summary?.present ?? 0,
+      absent: data.summary?.absent ?? 0,
+      percent: data.summary?.percent ?? 0,
+      records: (data.items ?? []).map(r => ({
+        date: r.date,
+        status: r.status === 'absent' ? 'absent' : 'present',
+        markedBy: r.marked_by ?? '',
+      })),
+    };
   },
 
-  certificates(signal: AbortSignal | undefined, _userId: string): Promise<StudentCertificate[]> {
-    return USE_MOCK ? delay(() => CERTIFICATES, signal) : Promise.reject(notReady());
+  async certificates(signal: AbortSignal | undefined, userId: string): Promise<StudentCertificate[]> {
+    const data = unwrap(
+      await Api.get<ApiEnvelope<RawCertificates>>(certificatesPath(userId), { signal }),
+    );
+    return (data.items ?? []).map(c => ({
+      id: String(c.id),
+      course: c.course ?? '',
+      score: c.score ?? null,
+      attendance: c.attendance ?? null,
+      courseStatus: c.course_status === 'completed' ? 'completed' : 'in_progress',
+      progress: c.progress ?? 0,
+      certificateStatus: c.certificate_status === 'issued' ? 'issued' : 'not_issued',
+      number: c.number ?? null,
+      issuedOn: c.issued_on ?? null,
+      qrLink: c.qr_link ?? '',
+      actions: c.actions ?? [],
+    }));
   },
 };

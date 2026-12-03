@@ -3,27 +3,32 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '../../../../core/theme/colors';
 import { CheckIcon } from '../../../../shared/icons/ActionIcons';
-import { UnmarkedStudent } from '../../model/attendance.types';
+import { UnmarkedStudent, canMark } from '../../model/attendance.types';
 import Avatar from './Avatar';
 
 interface Props {
   student: UnmarkedStudent;
+  /** Tick boxes for bulk marking (screen capability bulk_mark) */
+  selectable: boolean;
   selected: boolean;
   onToggle: (id: string) => void;
   onMark: (student: UnmarkedStudent) => void;
 }
 
 /** Student with no attendance yet: tick to bulk-mark, or tap Mark for one student */
-const ManualRow = ({ student, selected, onToggle, onMark }: Props) => (
+const ManualRow = ({ student, selectable, selected, onToggle, onMark }: Props) => (
   <Pressable
     onPress={() => onToggle(student.id)}
+    disabled={!selectable}
     accessibilityRole="checkbox"
     accessibilityState={{ checked: selected }}
     style={[styles.row, selected && styles.rowSelected]}
   >
-    <View style={[styles.box, selected && styles.boxOn]}>
-      {selected ? <CheckIcon color={colors.onPrimary} size={14} strokeWidth={3} /> : null}
-    </View>
+    {selectable ? (
+      <View style={[styles.box, selected && styles.boxOn]}>
+        {selected ? <CheckIcon color={colors.onPrimary} size={14} strokeWidth={3} /> : null}
+      </View>
+    ) : null}
     <Avatar name={student.name} size={42} />
     <View style={styles.info}>
       <Text style={styles.name} numberOfLines={1}>
@@ -36,15 +41,17 @@ const ManualRow = ({ student, selected, onToggle, onMark }: Props) => (
         {student.college} · {student.batch}
       </Text>
     </View>
-    <Pressable
-      onPress={() => onMark(student)}
-      hitSlop={6}
-      accessibilityRole="button"
-      accessibilityLabel={`Mark ${student.name}`}
-      style={({ pressed }) => [styles.mark, pressed && styles.pressed]}
-    >
-      <Text style={styles.markText}>Mark</Text>
-    </Pressable>
+    {canMark(student.actions, 'present') || canMark(student.actions, 'absent') ? (
+      <Pressable
+        onPress={() => onMark(student)}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel={`Mark ${student.name}`}
+        style={({ pressed }) => [styles.mark, pressed && styles.pressed]}
+      >
+        <Text style={styles.markText}>Mark</Text>
+      </Pressable>
+    ) : null}
   </Pressable>
 );
 

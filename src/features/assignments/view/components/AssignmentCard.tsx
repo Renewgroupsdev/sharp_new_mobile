@@ -5,6 +5,7 @@ import { colors } from '../../../../core/theme/colors';
 import { formatDate } from '../../../../core/utils/dateUtils';
 import { TrashIcon, ViewIcon } from '../../../../shared/icons/ActionIcons';
 import { Assignment, AssignmentStatus, fileSize, initialsOf } from '../../model/assignment.types';
+import { can } from '../../model/common.types';
 
 export const STATUS_TONE: Record<AssignmentStatus, { bg: string; fg: string; label: string }> = {
   draft: { bg: colors.warningSoft, fg: colors.warning, label: 'Draft' },
@@ -13,7 +14,7 @@ export const STATUS_TONE: Record<AssignmentStatus, { bg: string; fg: string; lab
 };
 
 export const StatusPill = ({ status }: { status: AssignmentStatus }) => {
-  const t = STATUS_TONE[status];
+  const t = STATUS_TONE[status] ?? { bg: '#EEF1F5', fg: colors.textSecondary, label: String(status) };
   return (
     <View style={[styles.pill, { backgroundColor: t.bg }]}>
       <View style={[styles.dot, { backgroundColor: t.fg }]} />
@@ -45,11 +46,11 @@ const AssignmentCard = ({ assignment: a, busy, onView, onDelete, onStudents }: P
           onPress={() => onStudents(a)}
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={`${a.students.length} students, show list`}
+          accessibilityLabel={`${a.studentsCount} students, show list`}
           style={styles.studentsLink}
         >
           <Text style={styles.studentsText}>
-            {a.students.length} student{a.students.length === 1 ? '' : 's'} ›
+            {a.studentsCount} student{a.studentsCount === 1 ? '' : 's'} ›
           </Text>
         </Pressable>
       </View>
@@ -88,22 +89,26 @@ const AssignmentCard = ({ assignment: a, busy, onView, onDelete, onStudents }: P
       <ActivityIndicator color={colors.primary} style={styles.spinner} />
     ) : (
       <View style={styles.row}>
-        <Pressable
-          onPress={() => onView(a)}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.action, styles.actionView, pressed && styles.pressed]}
-        >
-          <ViewIcon color={colors.primary} size={17} strokeWidth={2.4} />
-          <Text style={[styles.actionText, { color: colors.primary }]}>View</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => onDelete(a)}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.action, styles.actionDelete, pressed && styles.pressed]}
-        >
-          <TrashIcon color={colors.error} size={17} strokeWidth={2.4} />
-          <Text style={[styles.actionText, { color: colors.error }]}>Delete</Text>
-        </Pressable>
+        {can(a.actions, 'view') ? (
+          <Pressable
+            onPress={() => onView(a)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.action, styles.actionView, pressed && styles.pressed]}
+          >
+            <ViewIcon color={colors.primary} size={17} strokeWidth={2.4} />
+            <Text style={[styles.actionText, { color: colors.primary }]}>View</Text>
+          </Pressable>
+        ) : null}
+        {can(a.actions, 'delete') ? (
+          <Pressable
+            onPress={() => onDelete(a)}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.action, styles.actionDelete, pressed && styles.pressed]}
+          >
+            <TrashIcon color={colors.error} size={17} strokeWidth={2.4} />
+            <Text style={[styles.actionText, { color: colors.error }]}>Delete</Text>
+          </Pressable>
+        ) : null}
       </View>
     )}
   </View>

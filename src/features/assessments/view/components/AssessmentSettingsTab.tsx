@@ -5,11 +5,9 @@ import { colors } from '../../../../core/theme/colors';
 import { AppButton, SelectSheet, StateView } from '../../../../shared/components';
 import { CheckIcon, ChevronDownIcon, ClockIcon } from '../../../../shared/icons/ActionIcons';
 import { CircleCheckIcon } from '../../../../shared/icons/MenuIcons';
-import { ANSWER_SHEET_OPTIONS, SETTING_OPTIONS } from '../../../assignments/model/assignment.types';
-import { GroupSummary } from '../../model/assessment.types';
 import { useAssessmentSettingsViewModel } from '../../viewmodel/useAssessmentSettingsViewModel';
 
-type Props = { vm: ReturnType<typeof useAssessmentSettingsViewModel>; groups: GroupSummary[] };
+type Props = { vm: ReturnType<typeof useAssessmentSettingsViewModel> };
 
 const NumberBox = ({
   label,
@@ -46,7 +44,8 @@ const NumberBox = ({
 );
 
 /** Settings tab: pick an assessment, change its time, pass %, options, answer sheet and groups */
-const AssessmentSettingsTab = ({ vm, groups }: Props) => {
+const AssessmentSettingsTab = ({ vm }: Props) => {
+  const groups = vm.schema?.groups ?? [];
   if (!vm.selected) {
     return <Text style={styles.empty}>No assessments to configure yet.</Text>;
   }
@@ -74,11 +73,11 @@ const AssessmentSettingsTab = ({ vm, groups }: Props) => {
       ) : (
         <>
           <NumberBox
-            label="Time per question (minutes)"
+            label={vm.schema?.timePerQuestion.label ?? 'Time per question (minutes)'}
             value={vm.timeText}
             onChange={vm.setTimeText}
             valid={vm.timeValid}
-            error="Enter a whole number from 1 to 999."
+            error={vm.timeError}
             prefix={<ClockIcon color={colors.textSecondary} size={18} />}
           />
           <NumberBox
@@ -86,18 +85,19 @@ const AssessmentSettingsTab = ({ vm, groups }: Props) => {
             value={vm.passText}
             onChange={vm.setPassText}
             valid={vm.passValid}
-            error="Enter a whole number from 1 to 100."
+            error={vm.passError}
             hint={`${vm.totalMarks} marks in total`}
             prefix={<Text style={styles.percent}>%</Text>}
           />
 
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Options</Text>
-            {SETTING_OPTIONS.map(o => (
+            {vm.schema?.switches.map(o => (
               <View key={o.key} style={styles.switchRow}>
                 <Text style={styles.switchLabel}>{o.label}</Text>
                 <Switch
-                  value={s[o.key]}
+                  value={!!s.switches[o.key]}
+                  disabled={!vm.canEdit}
                   onValueChange={() => vm.toggle(o.key)}
                   trackColor={{ false: colors.border, true: colors.primary }}
                   thumbColor="#FFFFFF"
@@ -110,7 +110,7 @@ const AssessmentSettingsTab = ({ vm, groups }: Props) => {
 
           <View style={styles.card}>
             <Text style={styles.cardTitle}>In the answer sheet</Text>
-            {ANSWER_SHEET_OPTIONS.map(o => {
+            {vm.schema?.answerSheet.map(o => {
               const on = s.answerSheet === o.value;
               return (
                 <Pressable

@@ -14,19 +14,15 @@ export interface Certificate {
   /** Note under the numbers, e.g. "below min" */
   note: string;
   status: CertificateStatus;
+  /** Text for the status pill, from the server */
+  statusLabel: string;
   /** Certificate number, only after approval */
   number: string | null;
-  /** "YYYY-MM-DD", only after approval */
+  /** Issue date (ISO), only after approval */
   issuedOn: string | null;
+  /** What this user may do on this row: "preview", "approve", "reject", "delete", "view", "download", "cancel" */
+  actions: string[];
 }
-
-export const STATUS_OPTIONS: { value: CertificateStatus | 'all'; label: string }[] = [
-  { value: 'all', label: 'All status' },
-  { value: 'pending', label: 'Pending' },
-  { value: 'issued', label: 'Issued' },
-  { value: 'rejected', label: 'Rejected' },
-  { value: 'cancelled', label: 'Cancelled' },
-];
 
 export const initialsOf = (name: string) =>
   name

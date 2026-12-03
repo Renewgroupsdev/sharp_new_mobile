@@ -1,7 +1,15 @@
-import { AssignmentSettings, DEFAULT_SETTINGS } from '../../assignments/model/assignment.types';
+import { BaseSettings, GroupSummary, Question, SettingsSchema } from '../../assignments/model/common.types';
+
+export type {
+  GroupSummary,
+  Question,
+  QuestionGroup,
+  QuestionOption,
+  QuestionType,
+} from '../../assignments/model/common.types';
+export { typeLabel } from '../../assignments/model/common.types';
 
 export type AssessmentStatus = 'draft' | 'published' | 'closed';
-export type QuestionType = 'multiple' | 'single' | 'truefalse' | 'long';
 
 export interface Assessment {
   id: string;
@@ -14,66 +22,37 @@ export interface Assessment {
   status: AssessmentStatus;
   /** Question groups this assessment draws its questions from */
   groupIds: string[];
-}
-
-export interface QuestionGroup {
-  id: string;
-  name: string;
-}
-
-export interface QuestionOption {
-  text: string;
-  correct: boolean;
-}
-
-export interface Question {
-  id: string;
-  groupId: string;
-  text: string;
-  type: QuestionType;
+  /** Total marks, as computed by the server */
   marks: number;
-  /** Optional picture URL from the API */
-  image?: string;
-  /** Answer choices (multiple / single / true-false), empty for long answers */
-  options: QuestionOption[];
-}
-
-/** A group with the numbers the list shows (worked out from the loaded data) */
-export interface GroupSummary extends QuestionGroup {
+  /** Number of questions, as computed by the server */
   questions: number;
-  /** Total marks of its questions */
-  marks: number;
-  usedBy: number;
+  /** What this user may do on this row: "view", "delete" */
+  actions: string[];
+}
+
+/** GET assessments/{id}: the row plus its groups and questions */
+export interface AssessmentDetail {
+  item: Assessment;
+  groups: GroupSummary[];
+  questions: Question[];
+  actions: string[];
 }
 
 /** Assignment-style settings plus the pass percent and the groups this assessment uses */
-export interface AssessmentSettings extends AssignmentSettings {
+export interface AssessmentSettings extends BaseSettings {
   passPercent: number;
   groupIds: string[];
 }
 
-export const DEFAULT_ASSESSMENT_SETTINGS: AssessmentSettings = {
-  ...DEFAULT_SETTINGS,
-  passPercent: 60,
-  groupIds: [],
-};
-
-export const STATUS_OPTIONS: { value: AssessmentStatus | 'all'; label: string }[] = [
-  { value: 'all', label: 'All status' },
-  { value: 'draft', label: 'Draft' },
-  { value: 'published', label: 'Published' },
-  { value: 'closed', label: 'Closed' },
-];
-
-export const TYPE_OPTIONS: { value: QuestionType | 'all'; label: string }[] = [
-  { value: 'all', label: 'All types' },
-  { value: 'multiple', label: 'Multiple choice' },
-  { value: 'single', label: 'Single choice' },
-  { value: 'truefalse', label: 'True / False' },
-  { value: 'long', label: 'Long answer' },
-];
-
-export const typeLabel = (t: QuestionType) => TYPE_OPTIONS.find(o => o.value === t)?.label ?? t;
+/** Settings values and the schema (switches, answer-sheet options, limits, groups) from the server */
+export interface AssessmentSettingsData {
+  values: AssessmentSettings;
+  schema: SettingsSchema & {
+    /** Groups that can be ticked, with their question count and marks */
+    groups: GroupSummary[];
+    totalMarks: number;
+  };
+}
 
 export const initialsOf = (title: string) =>
   title

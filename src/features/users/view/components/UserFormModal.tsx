@@ -13,7 +13,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, radius } from '../../../../core/theme/colors';
-import { AppButton, AppTextField, PickerField, SelectSheet } from '../../../../shared/components';
+import { AppButton, AppTextField, PickerField, SelectSheet, StateView } from '../../../../shared/components';
 import { AtIcon, BadgeIcon, CloseIcon, KeyIcon, LayersIcon } from '../../../../shared/icons/ActionIcons';
 import { IconProps } from '../../../../shared/icons/HeaderIcons';
 import {
@@ -33,9 +33,8 @@ import { useUserFormViewModel } from '../../viewmodel/useUserFormViewModel';
 interface Props {
   mode: 'add' | 'edit';
   user?: ManagedUser;
-  existing: ManagedUser[];
   onClose: () => void;
-  onSaved: (user: ManagedUser, mode: 'add' | 'edit') => void;
+  onSaved: (user: ManagedUser, mode: 'add' | 'edit', message: string) => void;
 }
 
 const Section = ({
@@ -60,8 +59,8 @@ const Section = ({
 );
 
 /** Full-screen Add / Edit user form. Mount only while open (fresh state each time). */
-const UserFormModal = ({ mode, user, existing, onClose, onSaved }: Props) => {
-  const vm = useUserFormViewModel({ mode, user, existing, onSaved });
+const UserFormModal = ({ mode, user, onClose, onSaved }: Props) => {
+  const vm = useUserFormViewModel({ mode, user, onSaved });
   const v = vm.values;
   const isAdd = mode === 'add';
 
@@ -119,123 +118,161 @@ const UserFormModal = ({ mode, user, existing, onClose, onSaved }: Props) => {
               </View>
             </View>
 
-            <Section Icon={ShieldIcon} title="Access">
-              <PickerField
-                label="Role"
-                required
-                icon={BadgeIcon}
-                value={vm.roleText}
-                placeholder="Select role"
-                error={vm.errors.role}
-                onPress={() => vm.openPicker('role')}
-              />
-              <PickerField
-                label="College / institute"
-                icon={InstituteIcon}
-                value={vm.instituteText}
-                onPress={() => vm.openPicker('institute')}
-              />
-              <PickerField
-                label="Batch"
-                icon={LayersIcon}
-                value={v.batch}
-                onPress={() => vm.openPicker('batch')}
-              />
-            </Section>
+            {vm.loading || vm.loadError ? (
+              <View style={styles.stateBox}>
+                <StateView loading={vm.loading} error={vm.loadError} onRetry={vm.retry} />
+              </View>
+            ) : null}
 
-            <Section Icon={UserIcon} title="Account details">
-              <AppTextField
-                label="Full name"
-                required
-                icon={UserIcon}
-                placeholder="e.g. Priya Kumar"
-                value={v.name}
-                onChangeText={t => vm.set('name', t)}
-                error={vm.errors.name}
-                autoCapitalize="words"
-                autoCorrect={false}
-              />
-              <AppTextField
-                label="Username"
-                required
-                icon={AtIcon}
-                placeholder="letters, numbers, dot"
-                value={v.username}
-                onChangeText={t => vm.set('username', t.replace(/\s/g, ''))}
-                error={vm.errors.username}
-              />
-              {isAdd ? (
-                <View style={styles.passwordBlock}>
-                  <AppTextField
-                    label="Temporary password"
-                    required
-                    icon={KeyIcon}
-                    placeholder="min 6 characters"
-                    value={v.password}
-                    onChangeText={t => vm.set('password', t)}
-                    error={vm.errors.password}
-                    secureTextEntry={!vm.showPassword}
-                    onToggleSecure={vm.toggleShowPassword}
+            {/* Fields and their options come from GET users/form */}
+            {vm.ready && (vm.visible('role') || vm.visible('institute_id') || vm.visible('batch')) ? (
+              <Section Icon={ShieldIcon} title="Access">
+                {vm.visible('role') ? (
+                  <PickerField
+                    label={vm.fieldOf('role')?.label ?? 'Role'}
+                    required={vm.fieldOf('role')?.required}
+                    icon={BadgeIcon}
+                    value={vm.roleText}
+                    placeholder={vm.fieldOf('role')?.placeholder ?? 'Select role'}
+                    error={vm.errors.role}
+                    onPress={() => vm.openPicker('role')}
                   />
-                  <Pressable
-                    onPress={vm.onGeneratePassword}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [styles.generate, pressed && styles.pressed]}
-                  >
-                    <KeyIcon color={colors.primary} size={15} strokeWidth={2} />
-                    <Text style={styles.generateText}>Generate one</Text>
-                  </Pressable>
-                </View>
-              ) : null}
-              <AppTextField
-                label="Mobile number"
-                required
-                icon={PhoneIcon}
-                placeholder="10 digits"
-                value={v.mobile}
-                onChangeText={t => vm.set('mobile', t.replace(/\D/g, '').slice(0, 10))}
-                error={vm.errors.mobile}
-                keyboardType="number-pad"
-                maxLength={10}
-              />
-              <AppTextField
-                label="Email address"
-                required
-                icon={MailIcon}
-                placeholder="name@example.com"
-                value={v.email}
-                onChangeText={t => vm.set('email', t.trim())}
-                error={vm.errors.email}
-                keyboardType="email-address"
-              />
-            </Section>
+                ) : null}
+                {vm.visible('institute_id') ? (
+                  <PickerField
+                    label={vm.fieldOf('institute_id')?.label ?? 'College / institute'}
+                    required={vm.fieldOf('institute_id')?.required}
+                    icon={InstituteIcon}
+                    value={vm.instituteText}
+                    error={vm.errors.instituteId}
+                    onPress={() => vm.openPicker('institute_id')}
+                  />
+                ) : null}
+                {vm.visible('batch') ? (
+                  <PickerField
+                    label={vm.fieldOf('batch')?.label ?? 'Batch'}
+                    required={vm.fieldOf('batch')?.required}
+                    icon={LayersIcon}
+                    value={vm.batchText}
+                    error={vm.errors.batch}
+                    onPress={() => vm.openPicker('batch')}
+                  />
+                ) : null}
+              </Section>
+            ) : null}
 
-            {/* Only OB, Mentor, Member and Institution have a profile */}
-            {vm.showProfile ? (
+            {vm.ready ? (
+              <Section Icon={UserIcon} title="Account details">
+                {vm.visible('name') ? (
+                  <AppTextField
+                    label={vm.fieldOf('name')?.label ?? 'Full name'}
+                    required={vm.fieldOf('name')?.required}
+                    icon={UserIcon}
+                    placeholder={vm.fieldOf('name')?.placeholder ?? 'e.g. Priya Kumar'}
+                    value={v.name}
+                    onChangeText={t => vm.set('name', t)}
+                    error={vm.errors.name}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                  />
+                ) : null}
+                {vm.visible('username') ? (
+                  <AppTextField
+                    label={vm.fieldOf('username')?.label ?? 'Username'}
+                    required={vm.fieldOf('username')?.required}
+                    icon={AtIcon}
+                    placeholder={vm.fieldOf('username')?.placeholder ?? 'letters, numbers, dot'}
+                    value={v.username}
+                    onChangeText={t => vm.set('username', t.replace(/\s/g, ''))}
+                    error={vm.errors.username}
+                  />
+                ) : null}
+                {isAdd && vm.visible('password') ? (
+                  <View style={styles.passwordBlock}>
+                    <AppTextField
+                      label={vm.fieldOf('password')?.label ?? 'Temporary password'}
+                      required={vm.fieldOf('password')?.required}
+                      icon={KeyIcon}
+                      placeholder={vm.fieldOf('password')?.placeholder ?? 'min 6 characters'}
+                      value={v.password}
+                      onChangeText={t => vm.set('password', t)}
+                      error={vm.errors.password}
+                      secureTextEntry={!vm.showPassword}
+                      onToggleSecure={vm.toggleShowPassword}
+                    />
+                    <Pressable
+                      onPress={vm.onGeneratePassword}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [styles.generate, pressed && styles.pressed]}
+                    >
+                      <KeyIcon color={colors.primary} size={15} strokeWidth={2} />
+                      <Text style={styles.generateText}>Generate one</Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+                {vm.visible('mobile') ? (
+                  <AppTextField
+                    label={vm.fieldOf('mobile')?.label ?? 'Mobile number'}
+                    required={vm.fieldOf('mobile')?.required}
+                    icon={PhoneIcon}
+                    placeholder={vm.fieldOf('mobile')?.placeholder ?? '10 digits'}
+                    value={v.mobile}
+                    onChangeText={t => vm.set('mobile', t.replace(/\D/g, '').slice(0, 10))}
+                    error={vm.errors.mobile}
+                    keyboardType="number-pad"
+                    maxLength={10}
+                  />
+                ) : null}
+                {vm.visible('email') ? (
+                  <AppTextField
+                    label={vm.fieldOf('email')?.label ?? 'Email address'}
+                    required={vm.fieldOf('email')?.required}
+                    icon={MailIcon}
+                    placeholder={vm.fieldOf('email')?.placeholder ?? 'name@example.com'}
+                    value={v.email}
+                    onChangeText={t => vm.set('email', t.trim())}
+                    error={vm.errors.email}
+                    keyboardType="email-address"
+                  />
+                ) : null}
+              </Section>
+            ) : null}
+
+            {/* Profile fields show only when the server's form says so (roles with a profile) */}
+            {vm.visible('specialists') || vm.visible('short_description') || vm.visible('biography') ? (
               <Section Icon={LogsIcon} title="Profile">
-                <PickerField
-                  label="Specialist"
-                  icon={CourseIcon}
-                  value={vm.specialistText}
-                  placeholder="Select specialist(s)"
-                  onPress={() => vm.openPicker('specialists')}
-                />
-                <AppTextField
-                  label="Short description"
-                  icon={CommunityIcon}
-                  placeholder="One line about them"
-                  value={v.shortDescription}
-                  onChangeText={t => vm.set('shortDescription', t)}
-                  maxLength={120}
-                />
-                <AppTextField
-                  label="Biography"
-                  placeholder="A few lines about their background and experience…"
-                  value={v.biography}
-                  onChangeText={t => vm.set('biography', t)}
-                  multiline
-                  maxLength={1000}
-                />
+                {vm.visible('specialists') ? (
+                  <PickerField
+                    label={vm.fieldOf('specialists')?.label ?? 'Specialist'}
+                    icon={CourseIcon}
+                    value={vm.specialistText}
+                    placeholder={vm.fieldOf('specialists')?.placeholder ?? 'Select specialist(s)'}
+                    error={vm.errors.specialists}
+                    onPress={() => vm.openPicker('specialists')}
+                  />
+                ) : null}
+                {vm.visible('short_description') ? (
+                  <AppTextField
+                    label={vm.fieldOf('short_description')?.label ?? 'Short description'}
+                    icon={CommunityIcon}
+                    placeholder={vm.fieldOf('short_description')?.placeholder ?? 'One line about them'}
+                    value={v.shortDescription}
+                    onChangeText={t => vm.set('shortDescription', t)}
+                    error={vm.errors.shortDescription}
+                    maxLength={120}
+                  />
+                ) : null}
+                {vm.visible('biography') ? (
+                  <AppTextField
+                    label={vm.fieldOf('biography')?.label ?? 'Biography'}
+                    placeholder={vm.fieldOf('biography')?.placeholder ?? 'A few lines about their background'}
+                    value={v.biography}
+                    onChangeText={t => vm.set('biography', t)}
+                    error={vm.errors.biography}
+                    multiline
+                    maxLength={1000}
+                  />
+                ) : null}
               </Section>
             ) : null}
 
@@ -252,6 +289,7 @@ const UserFormModal = ({ mode, user, existing, onClose, onSaved }: Props) => {
             <AppButton
               title={isAdd ? 'Create user' : 'Save changes'}
               onPress={vm.onSubmit}
+              disabled={!vm.ready}
               loading={vm.saving}
               style={styles.flex}
             />
@@ -264,11 +302,11 @@ const UserFormModal = ({ mode, user, existing, onClose, onSaved }: Props) => {
           title="Select role"
           options={vm.roleOptions}
           value={v.role}
-          onChange={val => vm.set('role', val as typeof v.role)}
+          onChange={val => vm.set('role', val)}
           onClose={vm.closePicker}
         />
         <SelectSheet
-          visible={vm.picker === 'institute'}
+          visible={vm.picker === 'institute_id'}
           title="Select institute"
           options={vm.instituteOptions}
           value={v.instituteId}
@@ -299,6 +337,7 @@ const UserFormModal = ({ mode, user, existing, onClose, onSaved }: Props) => {
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  stateBox: { height: 220 },
   screen: { flex: 1, backgroundColor: colors.background },
   pressed: { opacity: 0.65 },
 

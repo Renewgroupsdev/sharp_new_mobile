@@ -9,11 +9,8 @@ import {
   Attempt,
   AttemptStatus,
   StudentAttempts,
-  bestPercent,
   formatDate,
   initialsOf,
-  latestAttempt,
-  percentOf,
 } from '../../model/submission.types';
 
 type Tone = { bg: string; fg: string; label: string };
@@ -39,8 +36,17 @@ const Pill = ({ tone }: { tone: Tone }) => (
   </View>
 );
 
-export const AttemptPill = ({ status }: { status: AttemptStatus }) => <Pill tone={ATTEMPT_TONE[status]} />;
-export const AssignmentPill = ({ status }: { status: AssignmentStatus }) => <Pill tone={ASSIGN_TONE[status]} />;
+const NEUTRAL: Tone = { bg: '#EEF1F5', fg: colors.textSecondary, label: '' };
+
+/** Colour comes from the status, the text from the server's status_label when it sent one */
+export const AttemptPill = ({ status, label }: { status: AttemptStatus; label?: string }) => {
+  const tone = ATTEMPT_TONE[status] ?? NEUTRAL;
+  return <Pill tone={{ ...tone, label: label || tone.label || status }} />;
+};
+export const AssignmentPill = ({ status, label }: { status: AssignmentStatus; label?: string }) => {
+  const tone = ASSIGN_TONE[status] ?? NEUTRAL;
+  return <Pill tone={{ ...tone, label: label || tone.label || status }} />;
+};
 
 const Avatar = ({ name }: { name: string }) => (
   <View style={styles.avatar}>
@@ -57,28 +63,31 @@ interface StudentProps {
   onView: (rowId: string, attemptId: string) => void;
 }
 
-const AttemptLine = ({ a, onView }: { a: Attempt; onView: () => void }) => (
-  <Pressable
-    onPress={onView}
-    accessibilityRole="button"
-    style={({ pressed }) => [styles.attempt, pressed && styles.pressed]}
-  >
-    <View style={styles.attemptNo}>
-      <Text style={styles.attemptNoText}>{a.no}</Text>
-    </View>
-    <View style={styles.flex}>
-      <Text style={styles.attemptTitle}>
-        Attempt {a.no} · {percentOf(a)}%
-      </Text>
-      <Text style={styles.sub}>{formatDate(a.submittedAt, true)}</Text>
-    </View>
-    <AttemptPill status={a.status} />
-    <ViewIcon color={colors.primary} size={18} strokeWidth={2.4} />
-  </Pressable>
-);
+const AttemptLine = ({ a, onView }: { a: Attempt; onView: () => void }) => {
+  const canView = a.actions.includes('view');
+  return (
+    <Pressable
+      onPress={onView}
+      disabled={!canView}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.attempt, pressed && styles.pressed]}
+    >
+      <View style={styles.attemptNo}>
+        <Text style={styles.attemptNoText}>{a.no}</Text>
+      </View>
+      <View style={styles.flex}>
+        <Text style={styles.attemptTitle}>
+          Attempt {a.no} · {a.percent}%
+        </Text>
+        <Text style={styles.sub}>{formatDate(a.submittedAt, true)}</Text>
+      </View>
+      <AttemptPill status={a.status} />
+      {canView ? <ViewIcon color={colors.primary} size={18} strokeWidth={2.4} /> : null}
+    </Pressable>
+  );
+};
 
 export const StudentCard = memo(({ row, open, onToggle, onView }: StudentProps) => {
-  const last = latestAttempt(row);
   return (
     <View style={styles.card}>
       <View style={styles.top}>
@@ -89,7 +98,7 @@ export const StudentCard = memo(({ row, open, onToggle, onView }: StudentProps) 
           </Text>
           <Text style={styles.sub}>{row.code}</Text>
         </View>
-        <AttemptPill status={last.status} />
+        <AttemptPill status={row.status} label={row.statusLabel} />
       </View>
 
       <View style={styles.course}>
@@ -103,17 +112,17 @@ export const StudentCard = memo(({ row, open, onToggle, onView }: StudentProps) 
 
       <View style={styles.numbers}>
         <View style={styles.num}>
-          <Text style={styles.numValue}>{row.attempts.length}</Text>
+          <Text style={styles.numValue}>{row.attemptsCount}</Text>
           <Text style={styles.numLabel}>Attempts</Text>
         </View>
         <View style={styles.divider} />
         <View style={styles.num}>
-          <Text style={styles.numValue}>{bestPercent(row)}%</Text>
+          <Text style={styles.numValue}>{row.bestPercent}%</Text>
           <Text style={styles.numLabel}>Best</Text>
         </View>
         <View style={styles.divider} />
         <View style={[styles.num, styles.numWide]}>
-          <Text style={styles.numValueSmall}>{formatDate(last.submittedAt)}</Text>
+          <Text style={styles.numValueSmall}>{formatDate(row.lastAttemptAt)}</Text>
           <Text style={styles.numLabel}>Last attempt</Text>
         </View>
       </View>
@@ -157,7 +166,7 @@ export const AssignmentCard = memo(({ item: s }: { item: AssignmentSubmission })
           {s.code} · v{s.version}
         </Text>
       </View>
-      <AssignmentPill status={s.status} />
+      <AssignmentPill status={s.status} label={s.statusLabel} />
     </View>
 
     <View style={styles.course}>

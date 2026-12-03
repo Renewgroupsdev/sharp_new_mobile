@@ -1,46 +1,69 @@
-import { Batch, BatchFormErrors, BatchFormValues } from './batch.types';
+import { BatchFormErrors, BatchFormValues, FormField } from './batch.types';
+
+/** Form schema keys (snake_case) -> text form values */
+const KEY_MAP: Record<string, keyof BatchFormValues> = {
+  name: 'name',
+  start_date: 'startDate',
+  end_date: 'endDate',
+  seats: 'seats',
+  mentors: 'mentors',
+};
 
 /**
- * Checks the Add / Edit batch form.
- * `others` = every other batch (duplicate-name check).
- * `students` = students already assigned when editing (seats can't go below it).
+ * Quick checks before sending: schema rules (required, min / max / pattern) plus the date order
+ * and "seats cannot go below students already assigned". The server stays the judge:
+ * its 422 messages show under the fields.
  */
 export const validateBatchForm = (
   v: BatchFormValues,
-  others: Batch[],
+  fields: FormField[],
   students = 0,
 ): BatchFormErrors => {
   const e: BatchFormErrors = {};
 
-  const name = v.name.trim();
-  if (!name) {
-    e.name = 'Enter the batch name.';
-  } else if (others.some(b => b.name.trim().toLowerCase() === name.toLowerCase())) {
-    e.name = 'A batch with this name already exists.';
-  }
+  fields.forEach(f => {
+    const key = KEY_MAP[f.key];
+    if (!key) {
+      return;
+    }
+    const text = String(v[key] ?? '').trim();
+    if (!text) {
+      if (f.required) {
+        e[key] = `${f.label} is required.`;
+      }
+      return;
+    }
+    const rules = f.validation;
+    if (!rules) {
+      return;
+    }
+    const numeric = f.type === 'number';
+    const size = numeric ? Number(text) : text.length;
+    if (rules.min != null && size < rules.min) {
+      e[key] = numeric
+        ? `${f.label} must be ${rules.min} or more.`
+        : `${f.label} needs at least ${rules.min} characters.`;
+    } else if (rules.max != null && size > rules.max) {
+      e[key] = numeric
+        ? `${f.label} can be at most ${rules.max}.`
+        : `${f.label} can be at most ${rules.max} characters.`;
+    } else if (rules.pattern) {
+      try {
+        if (!new RegExp(rules.pattern).test(text)) {
+          e[key] = `${f.label} is not valid.`;
+        }
+      } catch {
+        // bad pattern from the server: let the server decide
+      }
+    }
+  });
 
-  if (!v.startDate) {
-    e.startDate = 'Pick the start date.';
-  }
-  if (!v.endDate) {
-    e.endDate = 'Pick the end date.';
-  } else if (v.startDate && v.endDate < v.startDate) {
+  if (!e.endDate && v.startDate && v.endDate && v.endDate < v.startDate) {
     e.endDate = 'End date must be on or after the start date.';
   }
-
-  const seats = Number(v.seats);
-  if (!v.seats.trim()) {
-    e.seats = 'Enter the number of seats.';
-  } else if (!Number.isInteger(seats) || seats < 1) {
-    e.seats = 'Seats must be 1 or more.';
-  } else if (seats < students) {
+  if (!e.seats && v.seats.trim() && Number(v.seats) < students) {
     e.seats = `${students} students are already assigned.`;
   }
-
-  if (v.mentors.trim() !== '' && (!Number.isInteger(Number(v.mentors)) || Number(v.mentors) < 0)) {
-    e.mentors = 'Enter 0 or more.';
-  }
-
   return e;
 };
 

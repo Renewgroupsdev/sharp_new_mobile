@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { ActivityIndicator, StatusBar, StyleSheet, Text, View } from 'react-native';
 
+import { isDevSession } from '../../../core/api';
 import { colors } from '../../../core/theme/colors';
 import { Routes } from '../../../navigation/routes';
 import { ScreenProps } from '../../../navigation/types';
@@ -24,6 +25,10 @@ const SplashScreen = ({ navigation }: ScreenProps<'Splash'>) => {
     Promise.all([AuthService.restoreSession().catch(() => false), wait(MIN_SPLASH_TIME)]).then(
       async ([isLoggedIn]) => {
         if (isLoggedIn) {
+          // Fresh role, permissions, menu and tabs from the server (kept saved copy if offline)
+          if (!isDevSession()) {
+            await AuthService.bootstrap();
+          }
           await NavPlan.refresh(getSessionUser()).catch(() => undefined);
         }
         if (active) {

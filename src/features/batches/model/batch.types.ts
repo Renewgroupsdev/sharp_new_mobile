@@ -1,4 +1,12 @@
-export type BatchStatus = 'upcoming' | 'in_progress' | 'closed';
+/** Status key from the server ("upcoming", "in_progress", "closed"...) */
+export type BatchStatus = string;
+
+export interface NamedRef {
+  id: string;
+  name: string;
+}
+
+export type Course = NamedRef;
 
 export interface Batch {
   id: string;
@@ -9,16 +17,16 @@ export interface Batch {
   seats: number;
   mentors: number;
   status: BatchStatus;
+  statusLabel: string;
   /** Institute ids taking part. Empty = every institute. */
   instituteIds: string[];
+  institutes: NamedRef[];
   courseIds: string[];
+  courses: NamedRef[];
   /** Students assigned (read-only, counted by the server) */
   students: number;
-}
-
-export interface Course {
-  id: string;
-  name: string;
+  /** What THIS user may do on THIS row, from the server ("edit", "delete") */
+  actions: string[];
 }
 
 /** What the Add / Edit form edits (numbers are text while typing) */
@@ -35,28 +43,35 @@ export interface BatchFormValues {
 
 export type BatchFormErrors = Partial<Record<keyof BatchFormValues, string>>;
 
-/** Short labels (filters, badges) */
-export const STATUS_LABEL: Record<BatchStatus, string> = {
-  upcoming: 'Upcoming',
-  in_progress: 'In progress',
-  closed: 'Closed',
-};
+/** One field of the form schema (GET batches/form) */
+export interface FormField {
+  key: string;
+  label: string;
+  type: string;
+  required?: boolean;
+  placeholder?: string | null;
+  /** Suggested value (the next batch name) */
+  suggested?: string | null;
+  options?: { value: string; label: string }[];
+  validation?: {
+    min?: number | null;
+    max?: number | null;
+    pattern?: string | null;
+  } | null;
+}
 
-/** Long labels (the form's status picker) */
-export const STATUS_FORM_OPTIONS: { value: BatchStatus; label: string }[] = [
-  { value: 'upcoming', label: 'Upcoming (enrolling)' },
-  { value: 'in_progress', label: 'In progress' },
-  { value: 'closed', label: 'Closed' },
-];
+export interface FormSchema {
+  fields: FormField[];
+  values?: Record<string, unknown> | null;
+}
 
-export const STATUS_FILTER_OPTIONS: { value: BatchStatus; label: string }[] = (
-  Object.keys(STATUS_LABEL) as BatchStatus[]
-).map(value => ({ value, label: STATUS_LABEL[value] }));
+export const hasAction = (
+  b: { actions: string[] },
+  action: 'view' | 'edit' | 'delete',
+) => b.actions.includes(action);
 
 /** Batches an institute takes part in (a batch with no institutes covers everyone) */
 export const batchesForInstitute = (batches: Batch[], instituteId: string) =>
-  batches.filter(b => b.instituteIds.length === 0 || b.instituteIds.includes(instituteId));
-
-/** "SHARP Batch 08" for the next new batch */
-export const suggestBatchName = (existing: Batch[]) =>
-  `SHARP Batch ${String(existing.length + 1).padStart(2, '0')}`;
+  batches.filter(
+    b => b.instituteIds.length === 0 || b.instituteIds.includes(instituteId),
+  );

@@ -1,168 +1,184 @@
-import { ApiError } from '../../../core/api';
-import { todayISO } from '../../../core/utils/dateUtils';
+import { Api, ApiEnvelope, ListData, cleanParams, unwrap } from '../../../core/api';
 import {
-  AttendanceReport,
   Actor,
+  ActorList,
+  AttendanceQuery,
+  AttendanceReport,
+  AttendanceStatus,
   MarkValue,
+  ScreenList,
   UnmarkedStudent,
 } from '../model/attendance.types';
 
-/**
- * true  = sample data kept in memory (no attendance API yet)
- * false = real API. Replace each mock branch below with an Api call, e.g.
- *           listReports   -> Api.get(ENDPOINTS.ATTENDANCE_REPORTS)
- *           listUnmarked  -> Api.get(ENDPOINTS.ATTENDANCE_UNMARKED, { params: { date } })
- *           markReport    -> Api.put(`${ENDPOINTS.ATTENDANCE_REPORTS}/${id}`, { status, remark })
- *           markManual    -> Api.post(ENDPOINTS.ATTENDANCE_MANUAL, { studentIds, date, status, remark })
- *         and map the server's fields to the types. Screens and view models stay unchanged.
- */
-const USE_MOCK = true;
+/** Paths WITHOUT the role prefix: the API client adds `{role_id}/` */
+const ATTENDANCE_REPORTS = 'attendance/reports';
+const ATTENDANCE_REPORTS_BULK = 'attendance/reports/bulk-mark';
+const ATTENDANCE_UNMARKED = 'attendance/unmarked';
+const ATTENDANCE_MANUAL = 'attendance/manual';
+const ATTENDANCE_ACTORS = 'attendance/actors';
+const ATTENDANCE_REASONS = 'attendance/reasons';
 
-const ACTORS: Actor[] = [
-  { id: 'a1', name: 'thiru', role: 'Super Admin' },
-  { id: 'a2', name: 'Diya Raman', role: 'Admin' },
-  { id: 'a3', name: 'Kavin', role: 'OB' },
-  { id: 'a4', name: 'Dinesh', role: 'Mentor' },
-  { id: 'a5', name: 'R. Kannan', role: 'OB' },
-  { id: 'a6', name: 'R. Venkatesh', role: 'Mentor' },
-  { id: 'a7', name: 'Meera Subramanian', role: 'Super Admin' },
-];
+/* ---------------- Server shapes (snake_case) ---------------- */
 
-const markerOf = (actorId: string) => {
-  const a = ACTORS.find(x => x.id === actorId) ?? ACTORS[0];
-  return `${a.name} (${a.role})`;
-};
+interface ApiReport {
+  id: string;
+  student_id: string;
+  name: string;
+  code: string;
+  college: string;
+  batch: string;
+  date: string;
+  reported: MarkValue;
+  status: AttendanceStatus;
+  marked_by?: string | null;
+  remark?: string | null;
+  actions?: string[];
+}
 
-const dayOffset = (days: number) => {
-  const d = new Date();
-  d.setDate(d.getDate() + days);
-  const p = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
+interface ApiUnmarked {
+  id: string;
+  name: string;
+  code: string;
+  college: string;
+  batch: string;
+  actions?: string[];
+}
 
-type Student = Omit<UnmarkedStudent, 'id'> & { id: string };
+interface ApiActor {
+  id: string;
+  name: string;
+  role: string;
+  label?: string;
+}
 
-const STUDENTS: Student[] = [
-  { id: 's1', name: 'Priya R', code: 'SH2026/FCM/0412', college: 'Fatima College, Madurai', batch: 'SHARP Batch 01' },
-  { id: 's2', name: 'Arun Kumar', code: 'SH2026/TCM/0405', college: 'Thiagarajar College', batch: 'SHARP Batch 02' },
-  { id: 's3', name: 'Keerthana V', code: 'SH2026/FCM/0422', college: 'Fatima College, Madurai', batch: 'SHARP Batch 01' },
-  { id: 's4', name: 'Mohammed Rafi', code: 'SH2026/AMC/0431', college: 'American College', batch: 'SHARP Batch 02' },
-  { id: 's5', name: 'Divya Bharathi', code: 'SH2026/LDC/0418', college: 'Lady Doak College', batch: 'SHARP Batch 01' },
-  { id: 's6', name: 'Sneha M', code: 'SH2026/LDC/0427', college: 'Lady Doak College', batch: 'SHARP Batch 01' },
-  { id: 's7', name: 'Karthik S', code: 'SH2026/MKU/0440', college: 'Madurai Kamaraj University', batch: 'SHARP Batch 02' },
-];
+/* ---------------- Mappers ---------------- */
 
-let nextId = 1;
-const make = (
-  s: Student,
-  date: string,
-  reported: MarkValue,
-  status: AttendanceReport['status'],
-  markedBy: string,
-  remark = '',
-): AttendanceReport => ({
-  id: `r${nextId++}`,
-  studentId: s.id,
+const mapReport = (r: ApiReport): AttendanceReport => ({
+  id: r.id,
+  studentId: r.student_id,
+  name: r.name,
+  code: r.code,
+  college: r.college,
+  batch: r.batch,
+  date: r.date,
+  reported: r.reported,
+  status: r.status,
+  markedBy: r.marked_by ?? '',
+  remark: r.remark ?? '',
+  actions: r.actions ?? [],
+});
+
+const mapUnmarked = (s: ApiUnmarked): UnmarkedStudent => ({
+  id: s.id,
   name: s.name,
   code: s.code,
   college: s.college,
   batch: s.batch,
-  date,
-  reported,
-  status,
-  markedBy,
-  remark,
+  actions: s.actions ?? [],
 });
 
-const today = todayISO();
-let reports: AttendanceReport[] = [
-  make(STUDENTS[0], today, 'present', 'pending', 'Student report'),
-  make(STUDENTS[1], today, 'absent', 'pending', 'Student report'),
-  make(STUDENTS[5], today, 'present', 'present', 'Diya Raman (Admin)'),
-  make(STUDENTS[6], dayOffset(-1), 'absent', 'absent', 'Dinesh (Mentor)', 'Medical reason'),
-  make(STUDENTS[0], dayOffset(-1), 'present', 'present', 'Dinesh (Mentor)'),
-];
-/** Days already marked manually: "studentId|date" */
-const manualDone = new Set<string>();
+const mapActor = (a: ApiActor): Actor => ({
+  id: a.id,
+  name: a.name,
+  role: a.role,
+  label: a.label ?? `${a.name} — ${a.role}`,
+});
 
-const delay = <T>(value: () => T, signal?: AbortSignal, ms = 450) =>
-  new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      try {
-        resolve(value());
-      } catch (e) {
-        reject(e);
-      }
-    }, ms);
-    signal?.addEventListener('abort', () => {
-      clearTimeout(timer);
-      reject(new ApiError('cancelled', 'Request cancelled.'));
-    });
-  });
+const mapList = <S, T>(data: ListData<S>, map: (s: S) => T): ScreenList<T> => ({
+  items: (data?.items ?? []).map(map),
+  stats: data?.stats ?? [],
+  filters: data?.filters ?? [],
+  tabs: data?.tabs ?? [],
+  capabilities: data?.capabilities ?? {},
+});
 
-const notReady = () => new ApiError('unknown', 'Attendance API is not configured yet.');
+const toParams = (q: AttendanceQuery, extra: Record<string, string> = {}) =>
+  cleanParams({ per_page: 100, search: q.search.trim(), ...q.filters, ...extra });
 
 export const AttendanceService = {
-  /** Staff who can be picked in "Acting as" (API later: Api.get(ENDPOINTS.ATTENDANCE_ACTORS)) */
-  listActors(signal?: AbortSignal): Promise<Actor[]> {
-    return USE_MOCK ? delay(() => [...ACTORS], signal, 200) : Promise.reject(notReady());
+  /** Staff who can be picked in "Acting as". signal first, so it works with useApi() */
+  async listActors(signal?: AbortSignal): Promise<ActorList> {
+    const res = await Api.get<ApiEnvelope<{ items: ApiActor[]; default_id?: string | null }>>(ATTENDANCE_ACTORS, {
+      signal,
+    });
+    const data = unwrap(res);
+    const items = (data?.items ?? []).map(mapActor);
+    return { items, defaultId: data?.default_id ?? items[0]?.id ?? '' };
   },
 
-  /** signal first, so it works directly with useApi() */
-  listReports(signal?: AbortSignal): Promise<AttendanceReport[]> {
-    return USE_MOCK ? delay(() => [...reports], signal, 600) : Promise.reject(notReady());
+  /** Quick reasons for the remark box */
+  async listReasons(signal?: AbortSignal): Promise<string[]> {
+    const res = await Api.get<ApiEnvelope<{ items: string[] }>>(ATTENDANCE_REASONS, { signal });
+    return unwrap(res)?.items ?? [];
+  },
+
+  async listReports(signal: AbortSignal | undefined, query: AttendanceQuery): Promise<ScreenList<AttendanceReport>> {
+    const res = await Api.get<ApiEnvelope<ListData<ApiReport>>>(ATTENDANCE_REPORTS, {
+      params: toParams(query),
+      signal,
+    });
+    return mapList(unwrap(res), mapReport);
   },
 
   /** Students with no report and no manual mark on `date` */
-  listUnmarked(signal: AbortSignal | undefined, date: string): Promise<UnmarkedStudent[]> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(
-      () =>
-        STUDENTS.filter(
-          s =>
-            !manualDone.has(`${s.id}|${date}`) &&
-            !reports.some(r => r.studentId === s.id && r.date === date),
-        ),
+  async listUnmarked(
+    signal: AbortSignal | undefined,
+    date: string,
+    query: AttendanceQuery,
+  ): Promise<ScreenList<UnmarkedStudent>> {
+    const res = await Api.get<ApiEnvelope<ListData<ApiUnmarked>>>(ATTENDANCE_UNMARKED, {
+      params: toParams(query, { date }),
       signal,
-      500,
-    );
+    });
+    return mapList(unwrap(res), mapUnmarked);
   },
 
   /** Approve a student's report as present or absent */
-  markReport(id: string, status: MarkValue, actorId: string, remark = ''): Promise<AttendanceReport> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => {
-      const found = reports.find(r => r.id === id);
-      if (!found) {
-        throw new ApiError('client', 'Report not found.', 404);
-      }
-      const updated = { ...found, status, markedBy: markerOf(actorId), remark: remark.trim() };
-      reports = reports.map(r => (r.id === id ? updated : r));
-      return updated;
-    }, undefined, 350);
+  async markReport(
+    id: string,
+    status: MarkValue,
+    actorId: string,
+    remark = '',
+  ): Promise<{ report: AttendanceReport; message: string }> {
+    const res = await Api.post<ApiEnvelope<{ item: ApiReport }>>(`${ATTENDANCE_REPORTS}/${id}/mark`, {
+      status,
+      actor_id: actorId,
+      remark: remark.trim(),
+    });
+    return { report: mapReport(unwrap(res).item), message: res.message };
   },
 
-  /** Mark one or many students on behalf of themselves */
-  markManual(
+  /** Approve many reports at once */
+  async bulkMarkReports(
+    ids: string[],
+    status: MarkValue,
+    actorId: string,
+    remark = '',
+  ): Promise<{ updated: number; message: string }> {
+    const res = await Api.post<ApiEnvelope<{ updated: number }>>(ATTENDANCE_REPORTS_BULK, {
+      ids,
+      status,
+      actor_id: actorId,
+      remark: remark.trim(),
+    });
+    return { updated: unwrap(res).updated, message: res.message };
+  },
+
+  /** Mark one or many students who sent no report */
+  async markManual(
     studentIds: string[],
     date: string,
     status: MarkValue,
     remark: string,
     actorId: string,
-  ): Promise<void> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => {
-      studentIds.forEach(id => manualDone.add(`${id}|${date}`));
-      const added = STUDENTS.filter(s => studentIds.includes(s.id)).map(s =>
-        make(s, date, status, status, markerOf(actorId), remark.trim()),
-      );
-      reports = [...added, ...reports];
-    }, undefined, 500);
+  ): Promise<{ created: number; message: string }> {
+    const res = await Api.post<ApiEnvelope<{ created: number }>>(ATTENDANCE_MANUAL, {
+      date,
+      student_ids: studentIds,
+      status,
+      actor_id: actorId,
+      remark: remark.trim(),
+    });
+    return { created: unwrap(res).created, message: res.message };
   },
 };

@@ -5,7 +5,7 @@ import { colors } from '../../../../core/theme/colors';
 import { formatDate } from '../../../../core/utils/dateUtils';
 import { PlusIcon, TrashIcon } from '../../../../shared/icons/ActionIcons';
 import { CalendarIcon, ChevronRightIcon } from '../../../../shared/icons/MenuIcons';
-import { eventCounts, GalleryEvent, GalleryItem } from '../../model/gallery.types';
+import { allows, eventCounts, GalleryEvent, GalleryItem } from '../../model/gallery.types';
 import { GalleryAccess } from '../../model/useGalleryAccess';
 import MediaGrid, { PREVIEW_LIMIT } from './MediaGrid';
 
@@ -34,7 +34,10 @@ const EventSection = ({
   onShowAll,
 }: Props) => {
   const counts = eventCounts(event);
-  const hasButtons = access.canEdit || access.canDelete;
+  // Buttons come from this event's server actions (screen capabilities when it sent none)
+  const canAdd = allows(event.actions, 'upload', access.canEdit);
+  const canDeleteEvent = allows(event.actions, 'delete', access.canDelete);
+  const hasButtons = canAdd || canDeleteEvent;
   return (
     <View style={styles.card}>
       <View>
@@ -63,7 +66,7 @@ const EventSection = ({
       {/* Add / Delete: only for roles with gallery.edit / gallery.delete */}
       {hasButtons ? (
         <View style={styles.buttons}>
-          {access.canEdit ? (
+          {canAdd ? (
             <Pressable
               onPress={() => onAddPhotos(event)}
               accessibilityRole="button"
@@ -73,7 +76,7 @@ const EventSection = ({
               <Text style={styles.addText}>Add photos</Text>
             </Pressable>
           ) : null}
-          {access.canDelete ? (
+          {canDeleteEvent ? (
             busyId === event.id ? (
               <ActivityIndicator color={colors.primary} style={styles.deleting} />
             ) : (
@@ -97,7 +100,7 @@ const EventSection = ({
           <MediaGrid
             items={event.items}
             busyId={busyId}
-            canEdit={access.canEdit}
+            canEdit={access.canRename}
             canDelete={access.canDelete}
             onOpen={index => onOpenItem(event, index)}
             onEdit={item => onEditItem(event, item)}

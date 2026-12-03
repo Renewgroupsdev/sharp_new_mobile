@@ -40,6 +40,8 @@ export interface AppNotification {
   read: boolean;
   /** Screen to open when the notification is tapped */
   target?: NotificationTarget;
+  /** What this user may do on this row, from the server ("read") */
+  actions?: string[];
 }
 
 /** "Just now", "15 min ago", "3 h ago", "Yesterday", "12 Nov" */

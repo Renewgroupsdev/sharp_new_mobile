@@ -1,110 +1,113 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { toApiError } from '../../../core/api';
+import { filterLabel, filterOptions, FilterDef, StatDef, TabDef, toApiError } from '../../../core/api';
 import { useApi } from '../../../core/hooks/useApi';
 import { NavigationService } from '../../../navigation/navigationRef';
 import { AppAlert } from '../../../shared/alert';
-import { Course, CourseStatus, lessonCount, STATUS_OPTIONS } from '../model/course.types';
-import { CourseService } from '../service/courseService';
+import { iconFor } from '../../dashboard/model/roleMenus';
+import { Course } from '../model/course.types';
+import { CourseService, MutationResult } from '../service/courseService';
 
-export type CourseTab = 'courses' | 'categories' | 'deleted';
+export type CourseTab = string;
 export type CourseSheet = 'status' | 'category' | null;
+
+const SEARCH_DEBOUNCE_MS = 350;
 
 const showError = (title: string, e: unknown) => AppAlert.show(title, toApiError(e).message);
 
 /**
- * Course Management ViewModel: Courses / Categories / Deleted tabs.
- * Courses can be viewed, approved (draft -> published) and deleted (moved to Deleted).
+ * Course Management ViewModel: tabs, stats, filters, rows and capabilities all come from the server.
+ * Search and filters are sent as query params; row buttons follow each row's `actions`.
  */
 export const useCourseManagementViewModel = () => {
   const coursesApi = useApi(CourseService.list);
   const categoriesApi = useApi(CourseService.listCategories);
+  const detailApi = useApi(CourseService.detail);
+  const studentsApi = useApi(CourseService.students);
   const { execute: loadCourses, data: courseData } = coursesApi;
-  const { execute: loadCategories, data: categories } = categoriesApi;
+  const { execute: loadCategories, data: categoryData } = categoriesApi;
+  const { execute: loadDetail, data: detail } = detailApi;
+  const { execute: loadStudents, data: students } = studentsApi;
 
   const [tab, setTab] = useState<CourseTab>('courses');
-  const [items, setItems] = useState<Course[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState<CourseStatus | 'all'>('all');
+  const [query, setQuery] = useState('');
+  const [status, setStatus] = useState('all');
   const [category, setCategory] = useState('all');
   const [sheet, setSheet] = useState<CourseSheet>(null);
   const [viewingId, setViewingId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [studentsOfId, setStudentsOfId] = useState<string | null>(null);
+  const [studentsOf, setStudentsOf] = useState<Course | null>(null);
+
+  // Tabs / stats / filters stay on screen while another tab is loading
+  const [tabs, setTabs] = useState<TabDef[]>([]);
+  const [stats, setStats] = useState<StatDef[]>([]);
+  const [filters, setFilters] = useState<FilterDef[]>([]);
+
+  // Debounce the search box
+  useEffect(() => {
+    const t = setTimeout(() => setQuery(search.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(t);
+  }, [search]);
+
+  const load = useCallback(() => {
+    if (tab === 'categories') {
+      return loadCategories({ search: query });
+    }
+    return loadCourses({ search: query, status, category, deleted: tab === 'deleted' });
+  }, [tab, query, status, category, loadCourses, loadCategories]);
 
   useEffect(() => {
-    loadCourses();
-    loadCategories();
-  }, [loadCourses, loadCategories]);
+    load();
+  }, [load]);
 
   useEffect(() => {
-    if (courseData) {
-      setItems(courseData);
+    if (courseData?.tabs) {
+      setTabs(courseData.tabs);
+    }
+    if (courseData?.stats) {
+      setStats(courseData.stats);
+    }
+    if (courseData?.filters) {
+      setFilters(courseData.filters);
     }
   }, [courseData]);
 
+  useEffect(() => {
+    if (categoryData?.tabs) {
+      setTabs(categoryData.tabs);
+    }
+  }, [categoryData]);
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.all([loadCourses(), loadCategories()]);
+    await load();
     setRefreshing(false);
-  }, [loadCourses, loadCategories]);
-
-  const live = useMemo(() => items.filter(c => !c.deletedOn), [items]);
-  const deleted = useMemo(() => items.filter(c => !!c.deletedOn), [items]);
-
-  const stats = useMemo(
-    () => ({
-      courses: live.length,
-      published: live.filter(c => c.status === 'published').length,
-      categories: categories?.length ?? 0,
-      lessons: live.reduce((n, c) => n + lessonCount(c), 0),
-    }),
-    [live, categories],
-  );
-
-  const categoryNames = useMemo(() => Array.from(new Set(live.map(c => c.category))).sort(), [live]);
-
-  const q = search.trim().toLowerCase();
-  const matches = useCallback(
-    (fields: string[]) => !q || fields.some(f => f.toLowerCase().includes(q)),
-    [q],
-  );
-
-  const filteredCourses = useMemo(
-    () =>
-      live.filter(
-        c =>
-          (status === 'all' || c.status === status) &&
-          (category === 'all' || c.category === category) &&
-          matches([c.title, c.code, c.category, ...c.mentors]),
-      ),
-    [live, status, category, matches],
-  );
-  const filteredDeleted = useMemo(
-    () => deleted.filter(c => matches([c.title, c.code, c.category])),
-    [deleted, matches],
-  );
-  const filteredCategories = useMemo(
-    () => (categories ?? []).filter(c => matches([c.name, c.description])),
-    [categories, matches],
-  );
+  }, [load]);
 
   const changeTab = useCallback((t: CourseTab) => {
     setTab(t);
     setSearch('');
+    setQuery('');
   }, []);
 
-  const run = useCallback(async (id: string, errorTitle: string, task: () => Promise<void>) => {
-    setBusyId(id);
-    try {
-      await task();
-    } catch (e) {
-      showError(errorTitle, e);
-    } finally {
-      setBusyId(null);
-    }
-  }, []);
+  const run = useCallback(
+    async (id: string, errorTitle: string, task: () => Promise<MutationResult>) => {
+      setBusyId(id);
+      try {
+        const { message } = await task();
+        setViewingId(null);
+        AppAlert.show('Done', message, undefined, { tone: 'success' });
+        await load();
+      } catch (e) {
+        showError(errorTitle, e);
+      } finally {
+        setBusyId(null);
+      }
+    },
+    [load],
+  );
 
   const onApprove = useCallback(
     (c: Course) =>
@@ -113,12 +116,7 @@ export const useCourseManagementViewModel = () => {
         message: `${c.title} will be published and visible to students.`,
         confirmText: 'Approve',
         tone: 'success',
-        onConfirm: () =>
-          run(c.id, 'Could not approve', async () => {
-            const updated = await CourseService.approve(c.id);
-            setItems(list => list.map(x => (x.id === updated.id ? updated : x)));
-            setViewingId(null);
-          }),
+        onConfirm: () => run(c.id, 'Could not approve', () => CourseService.approve(c.id)),
       }),
     [run],
   );
@@ -130,60 +128,105 @@ export const useCourseManagementViewModel = () => {
         message: `${c.title} (${c.code}) will move to the Deleted tab.`,
         confirmText: 'Delete',
         destructive: true,
-        onConfirm: () =>
-          run(c.id, 'Could not delete', async () => {
-            const updated = await CourseService.remove(c.id);
-            setItems(list => list.map(x => (x.id === updated.id ? updated : x)));
-            setViewingId(null);
-          }),
+        onConfirm: () => run(c.id, 'Could not delete', () => CourseService.remove(c.id)),
       }),
     [run],
   );
 
-  const loading = (coursesApi.loading && !courseData && !refreshing) || (categoriesApi.loading && !categories && !refreshing);
+  const onRestore = useCallback(
+    (c: Course) =>
+      AppAlert.confirm({
+        title: 'Restore course?',
+        message: `${c.title} (${c.code}) will move back to Courses.`,
+        confirmText: 'Restore',
+        tone: 'success',
+        onConfirm: () => run(c.id, 'Could not restore', () => CourseService.restore(c.id)),
+      }),
+    [run],
+  );
+
+  const onView = useCallback(
+    (c: Course) => {
+      setViewingId(c.id);
+      loadDetail(c.id);
+    },
+    [loadDetail],
+  );
+
+  const onStudents = useCallback(
+    (c: Course) => {
+      setStudentsOf(c);
+      loadStudents(c.id);
+    },
+    [loadStudents],
+  );
+
+  const courses = useMemo(() => courseData?.items ?? [], [courseData]);
+  const categories = useMemo(() => categoryData?.items ?? [], [categoryData]);
+
+  const onCategories = tab === 'categories';
+  const activeApi = onCategories ? categoriesApi : coursesApi;
+  const hasData = onCategories ? !!categoryData : !!courseData;
+
+  const viewing = viewingId
+    ? detail && detail.id === viewingId
+      ? detail
+      : courses.find(c => c.id === viewingId) ?? null
+    : null;
 
   return {
     tab,
     setTab: changeTab,
-    stats,
-    counts: { courses: live.length, categories: categories?.length ?? 0, deleted: deleted.length },
-    isInitialLoading: loading,
-    errorMessage: !courseData && coursesApi.error ? coursesApi.error.message : null,
+    tabs: tabs.map(t => ({ key: t.key, label: t.label, count: t.count })),
+    stats: stats.map(s => ({
+      key: s.key,
+      Icon: iconFor(s.icon),
+      label: s.label,
+      value: s.value,
+      filled: s.filled,
+    })),
+    capabilities: courseData?.capabilities ?? {},
+    isInitialLoading: activeApi.loading && !hasData && !refreshing,
+    listLoading: activeApi.loading && !refreshing,
+    errorMessage: !hasData && activeApi.error ? activeApi.error.message : null,
     refreshing,
     onRefresh,
-    onRetry: coursesApi.retry,
+    onRetry: activeApi.retry,
     onBack: NavigationService.goBack,
 
     search,
     setSearch,
-    courses: filteredCourses,
-    deleted: filteredDeleted,
-    categories: filteredCategories,
+    // Courses and Deleted share one endpoint: drop stale rows of the other tab while it loads.
+    courses: onCategories ? [] : courses.filter(c => (tab === 'deleted') === !!c.deletedOn),
+    categories,
 
     status,
-    setStatus: (v: string) => setStatus(v as CourseStatus | 'all'),
-    statusLabel: STATUS_OPTIONS.find(s => s.value === status)?.label ?? 'Status',
-    statusOptions: STATUS_OPTIONS,
+    setStatus,
+    statusLabel: filterLabel(filters, 'status', status) || 'Status',
+    statusOptions: filterOptions(filters, 'status'),
+    hasStatusFilter: filters.some(f => f.key === 'status'),
     category,
     setCategory,
-    categoryLabel: category === 'all' ? 'All categories' : category,
-    categoryOptions: [
-      { value: 'all', label: 'All categories' },
-      ...categoryNames.map(c => ({ value: c, label: c })),
-    ],
+    categoryLabel: filterLabel(filters, 'category', category) || 'Category',
+    categoryOptions: filterOptions(filters, 'category'),
+    hasCategoryFilter: filters.some(f => f.key === 'category'),
     sheet,
     openSheet: setSheet,
     closeSheet: () => setSheet(null),
 
     busyId,
-    viewing: items.find(c => c.id === viewingId) ?? null,
-    onView: (c: Course) => setViewingId(c.id),
+    viewing,
+    onView,
     closeView: () => setViewingId(null),
     onApprove,
     onDelete,
+    onRestore,
 
-    studentsOf: items.find(c => c.id === studentsOfId) ?? null,
-    onStudents: (c: Course) => setStudentsOfId(c.id),
-    closeStudents: () => setStudentsOfId(null),
+    studentsOf,
+    students: students ?? [],
+    studentsLoading: studentsApi.loading,
+    studentsError: studentsApi.error ? studentsApi.error.message : null,
+    onStudents,
+    closeStudents: () => setStudentsOf(null),
   };
 };

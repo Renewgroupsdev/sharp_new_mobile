@@ -13,9 +13,8 @@ import {
   pinnedMessagesOf,
   presenceText,
   previewText,
-  useChatAccess,
 } from '../model/chat.types';
-import { ChatStore, useChatState } from '../model/chatStore';
+import { ChatStore, useChatState, useServerChatAccess } from '../model/chatStore';
 
 export type ChatTab = 'all' | ConversationKind;
 export type NewChatMode = 'personal' | 'group' | 'channel';
@@ -23,7 +22,7 @@ export type NewChatMode = 'personal' | 'group' | 'channel';
 export const CHAT_TABS: { key: ChatTab; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'group', label: 'Groups' },
-  { key: 'personal', label: 'Personal' },
+  // Personal tab is hidden for now: add { key: 'personal', label: 'Personal' } back here to show it again
   { key: 'announcement', label: 'Announcements' },
 ];
 
@@ -44,8 +43,8 @@ const lastOf = (c: Conversation): ChatMessage | undefined => c.messages[c.messag
 
 /** Chat list ViewModel: tabs, search, rows (pinned first, newest first) and "new chat" flows */
 export const useChatListViewModel = () => {
-  const { conversations, people, loaded, loading, error, typing } = useChatState();
-  const access = useChatAccess();
+  const { conversations, people, loaded, loading, error, typing, pinnedTotal: serverPinned } = useChatState();
+  const access = useServerChatAccess();
   const [tab, setTab] = useState<ChatTab>('all');
   const [search, setSearch] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
@@ -75,7 +74,7 @@ export const useChatListViewModel = () => {
           last && c.kind !== 'personal' && !last.deleted
             ? last.senderId === ME
               ? 'You'
-              : peopleById.get(last.senderId)?.name.split(' ')[0] ?? ''
+              : (peopleById.get(last.senderId)?.name ?? last.senderName ?? '').split(' ')[0]
             : last?.senderId === ME && c.kind === 'personal'
             ? 'You'
             : '';
@@ -114,8 +113,8 @@ export const useChatListViewModel = () => {
 
   // Pinned messages across every chat (opens the all-chats pinned list)
   const pinnedTotal = useMemo(
-    () => conversations.reduce((sum, c) => sum + pinnedMessagesOf(c).length, 0),
-    [conversations],
+    () => serverPinned ?? conversations.reduce((sum, c) => sum + pinnedMessagesOf(c).length, 0),
+    [conversations, serverPinned],
   );
   const openPinned = useCallback(() => NavigationService.navigate(Routes.PinnedMessages), []);
 

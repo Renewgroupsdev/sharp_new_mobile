@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { toApiError } from '../../../core/api';
 import { AppAlert } from '../../../shared/alert';
 import { GalleryEvent, GalleryItem } from '../model/gallery.types';
-import { getGalleryState, GalleryStore } from '../model/galleryStore';
+import { findCachedEvent, getGalleryState, GalleryStore } from '../model/galleryStore';
 import { useGalleryAccess } from '../model/useGalleryAccess';
 import { GalleryService } from '../service/galleryService';
 
@@ -32,7 +32,7 @@ export const useGalleryActions = () => {
   const [editing, setEditing] = useState<ItemKey | null>(null);
   const [upload, setUpload] = useState<UploadState>(null);
 
-  const { canEdit, canDelete } = access;
+  const { canEdit, canRename, canDelete } = access;
 
   const openViewer = useCallback(
     (eventId: string, index: number) => setViewer({ eventId, index }),
@@ -41,32 +41,32 @@ export const useGalleryActions = () => {
 
   const openEdit = useCallback(
     (eventId: string, itemId: string) => {
-      if (!canEdit) {
+      if (!canRename) {
         return;
       }
       setViewer(null);
       setEditing({ eventId, itemId });
     },
-    [canEdit],
+    [canRename],
   );
 
   const saveTitle = useCallback(
     async (title: string) => {
-      if (!editing || !canEdit) {
+      if (!editing || !canRename) {
         return;
       }
       const { eventId, itemId } = editing;
       setEditing(null);
       setBusyId(itemId);
       try {
-        GalleryStore.upsertEvent(await GalleryService.renameItem(eventId, itemId, title));
+        GalleryStore.upsertEvent((await GalleryService.renameItem(eventId, itemId, title)).event);
       } catch (e) {
         showError('Could not rename', e);
       } finally {
         setBusyId(null);
       }
     },
-    [editing, canEdit],
+    [editing, canRename],
   );
 
   const deleteItem = useCallback(
@@ -83,7 +83,9 @@ export const useGalleryActions = () => {
         onConfirm: async () => {
           setBusyId(item.id);
           try {
-            GalleryStore.upsertEvent(await GalleryService.removeItem(event.id, item.id));
+            const res = await GalleryService.removeItem(event.id, item.id);
+            GalleryStore.upsertEvent(res.event);
+            AppAlert.show('Deleted', res.message, undefined, { tone: 'success' });
           } catch (e) {
             showError('Could not delete', e);
           } finally {
@@ -110,9 +112,10 @@ export const useGalleryActions = () => {
         onConfirm: async () => {
           setBusyId(event.id);
           try {
-            await GalleryService.removeEvent(event.id);
+            const message = await GalleryService.removeEvent(event.id);
             GalleryStore.removeEvent(event.id);
             onDeleted?.();
+            AppAlert.show('Deleted', message, undefined, { tone: 'success' });
           } catch (e) {
             showError('Could not delete', e);
           } finally {
@@ -133,12 +136,12 @@ export const useGalleryActions = () => {
     [canEdit],
   );
 
-  const onUploaded = useCallback((saved: GalleryEvent, added: number) => {
+  const onUploaded = useCallback((saved: GalleryEvent, message: string) => {
     GalleryStore.upsertEvent(saved);
     setUpload(null);
     AppAlert.show(
       'Upload complete',
-      `${added} file${added === 1 ? ' was' : 's were'} added to ${saved.title}.`,
+      message,
       undefined,
       { tone: 'success' },
     );
@@ -161,7 +164,7 @@ export const useGalleryActions = () => {
     closeUpload: () => setUpload(null),
     onUploaded,
     /** Current events (read at call time, for confirm texts and look-ups) */
-    findEvent: (id: string) => getGalleryState().events.find(e => e.id === id),
+    findEvent: (id: string) => findCachedEvent(getGalleryState(), id),
   };
 };
 

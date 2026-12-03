@@ -30,6 +30,10 @@ export interface ChatMessage {
   deleted: boolean;
   /** Only for my own messages */
   status?: 'sending' | 'sent' | 'read';
+  /** Sender name as the server sent it (fallback when the person is not in the directory) */
+  senderName?: string;
+  /** What this user may do on this message: "pin", "delete". Undefined = not from the server yet. */
+  actions?: string[];
 }
 
 /** Where a group comes from: everyone, a course (made automatically), or made by a person */
@@ -53,7 +57,20 @@ export interface Conversation {
   memberIds: string[];
   pinned: boolean;
   unread: number;
+  /** Loaded messages, oldest first. The list only has the last one; the room loads the rest. */
   messages: ChatMessage[];
+  /** What this user may do on this chat: "open", "pin", "unpin", "rename", "members", "delete" */
+  actions: string[];
+  /** Total messages, when the server sends it */
+  messageCount?: number;
+}
+
+/** What the user may do inside one chat room (GET chat/conversations/{id} capabilities) */
+export interface RoomCapabilities {
+  send: boolean;
+  mention: boolean;
+  manage: boolean;
+  deleteAny: boolean;
 }
 
 /** Someone you can chat with (the user directory) */
@@ -77,11 +94,6 @@ export interface MessageDraft {
 }
 
 export type AttachmentKind = 'image' | 'video' | 'file';
-
-/** Live updates (a real app gets these from a socket) */
-export type ChatEvent =
-  | { type: 'message'; message: ChatMessage }
-  | { type: 'typing'; conversationId: string; userId: string };
 
 /* ---------- Permissions ---------- */
 

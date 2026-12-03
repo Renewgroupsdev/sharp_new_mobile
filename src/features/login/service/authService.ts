@@ -1,46 +1,9 @@
-import { Api, ApiError, ENDPOINTS, TokenStorage } from '../../../core/api';
+import { Api, ENDPOINTS, TokenStorage, unwrap } from '../../../core/api';
+import type { ApiEnvelope } from '../../../core/api';
 import { SessionStorage } from '../../../core/storage/sessionStorage';
 import { NavConfigService } from '../../../navigation/dynamic/navConfigStore';
-import { AuthUser, LoginRequest, LoginResponse, LoginSession } from '../model/auth.types';
+import { AuthUser, LoginRequest, LoginResponse, LoginResponseData, LoginSession } from '../model/auth.types';
 import { setSessionUser } from '../model/sessionUser';
-
-/**
- * true  = fake login, to test the UI without the server.
- *         emp_code starting with "AD" -> Admin role
- *         any other emp_code          -> "Employee" (unsupported -> restricted screen)
- *         password "wrong123"         -> wrong password error
- * false = calls the real API (POST ENDPOINTS.LOGIN).
- */
-const USE_MOCK = false;
-
-const mockLogin = (signal: AbortSignal | undefined, body: LoginRequest) =>
-  new Promise<LoginResponse>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      if (body.password === 'wrong123') {
-        reject(new ApiError('unauthorized', 'Incorrect employee ID or password.', 401));
-        return;
-      }
-      const isAdmin = body.emp_code.toUpperCase().startsWith('AD');
-      resolve({
-        success: true,
-        message: 'Login successful',
-        data: {
-          token: `mock-token-${Date.now()}`,
-          user: {
-            id: 1,
-            emp_code: body.emp_code,
-            name: isAdmin ? 'Admin User' : 'Test Employee',
-            role_name: isAdmin ? 'Admin' : 'Employee',
-          },
-        },
-      });
-    }, 800);
-
-    signal?.addEventListener('abort', () => {
-      clearTimeout(timer);
-      reject(new ApiError('cancelled', 'Request cancelled.'));
-    });
-  });
 
 const isFalse = (value: unknown) =>
   value === false || value === 0 || value === 'false' || value === '0';
@@ -48,9 +11,7 @@ const isFalse = (value: unknown) =>
 export const AuthService = {
   /** signal first, so it works directly with useApi() */
   login: (signal: AbortSignal | undefined, body: LoginRequest) =>
-    USE_MOCK
-      ? mockLogin(signal, body)
-      : Api.post<LoginResponse, LoginRequest>(ENDPOINTS.LOGIN, body, { signal }),
+    Api.post<LoginResponse, LoginRequest>(ENDPOINTS.LOGIN, body, { signal }),
 
   /**
    * Reads token + user (with role) from the login response.
@@ -78,7 +39,11 @@ export const AuthService = {
         ? {
             ...user,
             role: user?.role ?? role,
+            role_id: user?.role_id ?? response.role_id ?? data?.role_id,
             roles: user?.roles ?? roles,
+            permissions: user?.permissions ?? response.permissions ?? data?.permissions,
+            menu: user?.menu ?? response.menu ?? data?.menu,
+            nav: user?.nav ?? response.nav ?? data?.nav,
           }
         : undefined;
 
@@ -121,11 +86,28 @@ export const AuthService = {
     return Boolean(token);
   },
 
-  async logout() {
-    if (!USE_MOCK) {
-      // Tell the server (ignore failure: the user is logging out anyway)
-      await Api.post(ENDPOINTS.LOGOUT).catch(() => undefined);
+  /**
+   * Asks the server again for the user's role, permissions, menu and tabs (GET auth/bootstrap),
+   * so changes made to the role apply without a new login. Returns the fresh user or null.
+   */
+  async bootstrap(signal?: AbortSignal): Promise<AuthUser | null> {
+    try {
+      const res = await Api.get<ApiEnvelope<LoginResponseData>>(ENDPOINTS.BOOTSTRAP, { signal });
+      const data = unwrap(res);
+      const session = AuthService.parseLoginResponse({ success: true, data });
+      if (session.user) {
+        setSessionUser(session.user);
+        await SessionStorage.saveUser(session.user);
+      }
+      return session.user ?? null;
+    } catch {
+      return null; // offline or server error: keep the saved user
     }
+  },
+
+  async logout() {
+    // Tell the server (ignore failure: the user is logging out anyway)
+    await Api.post(ENDPOINTS.LOGOUT).catch(() => undefined);
     TokenStorage.clear();
     setSessionUser(null);
     await Promise.all([SessionStorage.clearSession(), NavConfigService.reset()]);

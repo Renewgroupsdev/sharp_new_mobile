@@ -1,65 +1,33 @@
-import React, { ComponentType, useCallback } from 'react';
-import {
-  FlatList,
-  Platform,
-  Pressable,
-  RefreshControl,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import React, { useCallback } from 'react';
+import { FlatList, Platform, Pressable, RefreshControl, StatusBar, StyleSheet, Text, View } from 'react-native';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '../../../core/theme/colors';
-import { ScreenHeader, SelectSheet, StateView } from '../../../shared/components';
 import {
-  ChevronDownIcon,
-  CloseIcon,
-  FilterIcon,
-  PlusIcon,
-  SearchIcon,
-} from '../../../shared/icons/ActionIcons';
-import { IconProps } from '../../../shared/icons/HeaderIcons';
-import { InstituteIcon, UsersIcon } from '../../../shared/icons/MenuIcons';
+  EmptyState,
+  FilterButton,
+  ScreenHeader,
+  SearchBar,
+  SelectSheet,
+  StateView,
+  StatTiles,
+} from '../../../shared/components';
+import { PlusIcon } from '../../../shared/icons/ActionIcons';
+import { UsersIcon } from '../../../shared/icons/MenuIcons';
 import { ManagedUser } from '../model/user.types';
-import { RoleFilter, useUserManagementViewModel } from '../viewmodel/useUserManagementViewModel';
+import { useUserManagementViewModel } from '../viewmodel/useUserManagementViewModel';
 import RoleStrip from './components/RoleStrip';
 import UserCard from './components/UserCard';
 import UserFormModal from './components/UserFormModal';
-
-const FilterButton = ({
-  Icon,
-  label,
-  active,
-  onPress,
-}: {
-  Icon: ComponentType<IconProps>;
-  label: string;
-  active: boolean;
-  onPress: () => void;
-}) => (
-  <Pressable
-    onPress={onPress}
-    accessibilityRole="button"
-    style={({ pressed }) => [styles.filter, active && styles.filterActive, pressed && styles.pressed]}
-  >
-    <Icon color={active ? colors.primary : colors.textSecondary} size={16} strokeWidth={2} />
-    <Text style={[styles.filterText, active && styles.filterTextActive]} numberOfLines={1}>
-      {label}
-    </Text>
-    <ChevronDownIcon color={active ? colors.primary : colors.textSecondary} size={16} />
-  </Pressable>
-);
 
 const UserManagementScreen = () => {
   const vm = useUserManagementViewModel();
   // Keep the content above the system navigation bar (3-button / gesture bar)
   const insets = useSafeAreaInsets();
 
-  const addButton = (
+  // The + button only shows when the server allows creating
+  const addButton = vm.canCreate ? (
     <Pressable
       onPress={vm.onAdd}
       hitSlop={6}
@@ -69,7 +37,7 @@ const UserManagementScreen = () => {
     >
       <PlusIcon color={colors.onPrimary} size={22} strokeWidth={2.4} />
     </Pressable>
-  );
+  ) : undefined;
 
   const renderItem = useCallback(
     ({ item }: { item: ManagedUser }) => (
@@ -108,18 +76,13 @@ const UserManagementScreen = () => {
   );
 
   const empty = (
-    <View style={styles.empty}>
-      <View style={styles.emptyHalo}>
-        <View style={styles.emptyCircle}>
-          <UsersIcon color={colors.onPrimary} size={30} />
-        </View>
-      </View>
-      <Text style={styles.emptyTitle}>{vm.hasFilters ? 'No matching users' : 'No users yet'}</Text>
-      <Text style={styles.emptyText}>
-        {vm.hasFilters ? 'Try a different search or clear the filters.' : 'Tap + to add the first user.'}
-      </Text>
-    </View>
+    <EmptyState
+      Icon={UsersIcon}
+      text={vm.hasFilters ? 'No matching users. Try a different search or clear the filters.' : 'No users yet.'}
+    />
   );
+
+  const openFilter = vm.filterButtons.find(f => f.key === vm.sheet);
 
   return (
     <View style={[styles.screen, { paddingBottom: insets.bottom }]}>
@@ -132,46 +95,32 @@ const UserManagementScreen = () => {
         <>
           {/* Filters (fixed above the list) */}
           <View style={styles.filters}>
-            <RoleStrip
-              chips={vm.roleChips}
-              value={vm.role}
-              onChange={v => vm.setRole(v as RoleFilter)}
-            />
+            {vm.stats.length > 0 ? <StatTiles items={vm.stats} /> : null}
+
+            {vm.roleChips.length > 0 ? (
+              <RoleStrip chips={vm.roleChips} value={vm.roleValue} onChange={vm.setRole} />
+            ) : null}
 
             <View style={styles.padded}>
-              <View style={styles.search}>
-                <SearchIcon color={colors.textMuted} size={18} />
-                <TextInput
-                  value={vm.search}
-                  onChangeText={vm.setSearch}
-                  placeholder="Search name, ID, username, email, mobile"
-                  placeholderTextColor={colors.textMuted}
-                  style={styles.searchInput}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  returnKeyType="search"
-                />
-                {vm.search ? (
-                  <Pressable onPress={() => vm.setSearch('')} hitSlop={8} accessibilityLabel="Clear search">
-                    <CloseIcon color={colors.textMuted} size={16} strokeWidth={2.2} />
-                  </Pressable>
-                ) : null}
-              </View>
+              <SearchBar
+                value={vm.search}
+                onChange={vm.setSearch}
+                placeholder="Search name, ID, username, email, mobile"
+              />
 
-              <View style={styles.filterRow}>
-                <FilterButton
-                  Icon={FilterIcon}
-                  label={vm.statusLabel}
-                  active={vm.status !== 'all'}
-                  onPress={() => vm.openSheet('status')}
-                />
-                <FilterButton
-                  Icon={InstituteIcon}
-                  label={vm.instituteLabel}
-                  active={vm.institutes.length > 0}
-                  onPress={() => vm.openSheet('institute')}
-                />
-              </View>
+              {vm.filterButtons.length > 0 ? (
+                <View style={styles.filterRow}>
+                  {vm.filterButtons.map(f => (
+                    <FilterButton
+                      key={f.key}
+                      Icon={f.Icon}
+                      label={f.text}
+                      active={f.active}
+                      onPress={() => vm.openSheet(f.key)}
+                    />
+                  ))}
+                </View>
+              ) : null}
             </View>
           </View>
 
@@ -197,29 +146,19 @@ const UserManagementScreen = () => {
         </>
       )}
 
-      {/* Sheets + form */}
+      {/* Filter sheet: options come from the server (batch options follow the chosen institute) */}
       <SelectSheet
-        visible={vm.sheet === 'status'}
-        title="Select status"
-        options={vm.statusOptions}
-        value={vm.status}
-        onChange={vm.setStatus}
-        onClose={vm.closeSheet}
-      />
-      <SelectSheet
-        multi
-        visible={vm.sheet === 'institute'}
-        title="Select institutes"
-        options={vm.instituteOptions}
-        value={vm.institutes}
-        onChange={vm.setInstitutes}
+        visible={!!openFilter}
+        title={openFilter ? `Select ${openFilter.title.toLowerCase()}` : ''}
+        options={openFilter?.options ?? []}
+        value={openFilter?.value ?? 'all'}
+        onChange={v => (openFilter ? vm.setFilter(openFilter.key, v) : undefined)}
         onClose={vm.closeSheet}
       />
       {vm.form ? (
         <UserFormModal
           mode={vm.form.mode}
           user={vm.form.mode === 'edit' ? vm.form.user : undefined}
-          existing={vm.allUsers}
           onClose={vm.closeForm}
           onSaved={vm.onSaved}
         />
@@ -254,34 +193,7 @@ const styles = StyleSheet.create({
   // ---- Filters ----
   filters: { paddingTop: 14, gap: 12 },
   padded: { paddingHorizontal: 16, gap: 10 },
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-  },
-  searchInput: { flex: 1, fontSize: 14.5, color: colors.text, paddingVertical: 0 },
   filterRow: { flexDirection: 'row', gap: 10 },
-  filter: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
-  },
-  filterActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
-  filterText: { flex: 1, fontSize: 13.5, fontWeight: '700', color: colors.text },
-  filterTextActive: { color: colors.primary },
 
   // ---- List ----
   list: { padding: 16, paddingBottom: 32, flexGrow: 1 },
@@ -305,28 +217,6 @@ const styles = StyleSheet.create({
   clear: { marginLeft: 'auto' },
   clearText: { fontSize: 13, fontWeight: '700', color: colors.primary },
   separator: { height: 12 },
-
-  // ---- Empty ----
-  empty: { alignItems: 'center', paddingTop: 48, paddingHorizontal: 24 },
-  emptyHalo: {
-    width: 104,
-    height: 104,
-    borderRadius: 52,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 18,
-  },
-  emptyCircle: {
-    width: 70,
-    height: 70,
-    borderRadius: 35,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyTitle: { fontSize: 18, fontWeight: '800', color: colors.text },
-  emptyText: { marginTop: 6, fontSize: 14, color: colors.textSecondary, textAlign: 'center' },
 });
 
 export default UserManagementScreen;

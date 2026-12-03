@@ -7,14 +7,11 @@ import { AppButton, BottomSheet } from '../../../../shared/components';
 import { TrashIcon } from '../../../../shared/icons/ActionIcons';
 import { IconProps } from '../../../../shared/icons/HeaderIcons';
 import { CourseIcon, InstituteIcon } from '../../../../shared/icons/MenuIcons';
-import { Institute } from '../../../institutes/model/institute.types';
-import { Batch, Course } from '../../model/batch.types';
+import { Batch, hasAction } from '../../model/batch.types';
 import { BatchBadge, BatchStatusPill } from './BatchCard';
 
 interface Props {
   batch: Batch | null;
-  institutes: Institute[];
-  courses: Course[];
   onClose: () => void;
   onEdit: (b: Batch) => void;
   onDelete: (b: Batch) => void;
@@ -61,14 +58,15 @@ const Row = ({ title, trailing }: { title: string; trailing?: string }) => (
 );
 
 /** Everything about one batch: schedule, numbers, courses and institutes */
-const BatchDetailsSheet = ({ batch: b, institutes, courses, onClose, onEdit, onDelete }: Props) => {
-  const batchCourses = b ? courses.filter(c => b.courseIds.includes(c.id)) : [];
+const BatchDetailsSheet = ({
+  batch: b,
+  onClose,
+  onEdit,
+  onDelete,
+}: Props) => {
+  const batchCourses = b?.courses ?? [];
+  const batchInstitutes = b?.institutes ?? [];
   const allInstitutes = !!b && b.instituteIds.length === 0;
-  const batchInstitutes = b
-    ? allInstitutes
-      ? institutes
-      : institutes.filter(i => b.instituteIds.includes(i.id))
-    : [];
 
   return (
     <BottomSheet
@@ -77,16 +75,32 @@ const BatchDetailsSheet = ({ batch: b, institutes, courses, onClose, onEdit, onD
       footer={
         b ? (
           <>
-            <Pressable
-              onPress={() => onDelete(b)}
-              accessibilityRole="button"
-              accessibilityLabel="Delete batch"
-              style={({ pressed }) => [styles.delete, pressed && styles.pressed]}
-            >
-              <TrashIcon color={colors.error} size={20} strokeWidth={2} />
-            </Pressable>
-            <AppButton title="Close" variant="outline" onPress={onClose} style={styles.flex} />
-            <AppButton title="Edit batch" onPress={() => onEdit(b)} style={styles.flex} />
+            {hasAction(b, 'delete') ? (
+              <Pressable
+                onPress={() => onDelete(b)}
+                accessibilityRole="button"
+                accessibilityLabel="Delete batch"
+                style={({ pressed }) => [
+                  styles.delete,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <TrashIcon color={colors.error} size={20} strokeWidth={2} />
+              </Pressable>
+            ) : null}
+            <AppButton
+              title="Close"
+              variant="outline"
+              onPress={onClose}
+              style={styles.flex}
+            />
+            {hasAction(b, 'edit') ? (
+              <AppButton
+                title="Edit batch"
+                onPress={() => onEdit(b)}
+                style={styles.flex}
+              />
+            ) : null}
           </>
         ) : undefined
       }
@@ -100,14 +114,17 @@ const BatchDetailsSheet = ({ batch: b, institutes, courses, onClose, onEdit, onD
                 {b.name}
               </Text>
               <View style={styles.statusWrap}>
-                <BatchStatusPill status={b.status} />
+                <BatchStatusPill status={b.status} label={b.statusLabel} />
               </View>
             </View>
           </View>
 
           <View style={styles.grid}>
             <View style={styles.gridRow}>
-              <Cell label="DURATION" value={formatDateRange(b.startDate, b.endDate)} />
+              <Cell
+                label="DURATION"
+                value={formatDateRange(b.startDate, b.endDate)}
+              />
             </View>
             <View style={styles.gridRow}>
               <Cell label="SEATS" value={String(b.seats)} />
@@ -124,7 +141,9 @@ const BatchDetailsSheet = ({ batch: b, institutes, courses, onClose, onEdit, onD
                 <Row
                   key={c.id}
                   title={c.name}
-                  trailing={`All ${b.students} student${b.students === 1 ? '' : 's'} enrolled`}
+                  trailing={`All ${b.students} student${
+                    b.students === 1 ? '' : 's'
+                  } enrolled`}
                 />
               ))
             )}
@@ -133,10 +152,14 @@ const BatchDetailsSheet = ({ batch: b, institutes, courses, onClose, onEdit, onD
           <Section
             Icon={InstituteIcon}
             title="Institutes"
-            hint={allInstitutes ? 'All institutes take part in this batch.' : undefined}
+            hint={
+              allInstitutes
+                ? 'All institutes take part in this batch.'
+                : undefined
+            }
           >
             {batchInstitutes.map(i => (
-              <Row key={i.id} title={i.name} trailing={i.city} />
+              <Row key={i.id} title={i.name} />
             ))}
           </Section>
         </ScrollView>
@@ -163,8 +186,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  cellLabel: { fontSize: 10.5, fontWeight: '800', letterSpacing: 0.5, color: colors.textMuted },
-  cellValue: { marginTop: 3, fontSize: 15, fontWeight: '700', color: colors.text },
+  cellLabel: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    letterSpacing: 0.5,
+    color: colors.textMuted,
+  },
+  cellValue: {
+    marginTop: 3,
+    fontSize: 15,
+    fontWeight: '700',
+    color: colors.text,
+  },
 
   section: { gap: 8 },
   sectionHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -190,7 +223,11 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   rowTitle: { flex: 1, fontSize: 14.5, fontWeight: '700', color: colors.text },
-  rowTrailing: { fontSize: 12.5, fontWeight: '600', color: colors.textSecondary },
+  rowTrailing: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: colors.textSecondary,
+  },
 
   delete: {
     width: 50,

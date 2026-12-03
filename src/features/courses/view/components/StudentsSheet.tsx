@@ -1,9 +1,9 @@
 import React from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '../../../../core/theme/colors';
 import { BottomSheet } from '../../../../shared/components';
-import { Course } from '../../model/course.types';
+import { Course, EnrolledStudent } from '../../model/course.types';
 
 const initials = (name: string) =>
   name
@@ -14,7 +14,15 @@ const initials = (name: string) =>
     .join('');
 
 /** List of students enrolled in one course, with their progress */
-const StudentsSheet = ({ course: c, onClose }: { course: Course | null; onClose: () => void }) => (
+interface Props {
+  course: Course | null;
+  students: EnrolledStudent[];
+  loading: boolean;
+  error: string | null;
+  onClose: () => void;
+}
+
+const StudentsSheet = ({ course: c, students, loading, error, onClose }: Props) => (
   <BottomSheet
     visible={!!c}
     title={c ? `Students · ${c.students}` : 'Students'}
@@ -25,10 +33,14 @@ const StudentsSheet = ({ course: c, onClose }: { course: Course | null; onClose:
         <Text style={styles.course} numberOfLines={2}>
           {c.title}
         </Text>
-        {c.enrolled.length === 0 ? (
+        {loading ? (
+          <ActivityIndicator color={colors.primary} style={styles.loader} />
+        ) : error ? (
+          <Text style={styles.empty}>{error}</Text>
+        ) : students.length === 0 ? (
           <Text style={styles.empty}>No students enrolled yet.</Text>
         ) : (
-          c.enrolled.map(s => (
+          students.map(s => (
             <View key={s.id} style={styles.row}>
               <View style={styles.avatar}>
                 <Text style={styles.avatarText}>{initials(s.name)}</Text>
@@ -67,6 +79,7 @@ const StudentsSheet = ({ course: c, onClose }: { course: Course | null; onClose:
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   body: { paddingHorizontal: 16, paddingBottom: 12, gap: 10 },
+  loader: { paddingVertical: 24 },
   course: { fontSize: 13.5, fontWeight: '700', color: colors.primary },
   empty: { fontSize: 14, color: colors.textSecondary, textAlign: 'center', paddingVertical: 24 },
   row: {

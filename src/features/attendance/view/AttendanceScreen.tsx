@@ -1,15 +1,5 @@
 import React from 'react';
-import {
-  FlatList,
-  Platform,
-  Pressable,
-  RefreshControl,
-  StatusBar,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { FlatList, Platform, Pressable, RefreshControl, StatusBar, StyleSheet, Text, View } from 'react-native';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,63 +7,20 @@ import { colors } from '../../../core/theme/colors';
 import { formatDate } from '../../../core/utils/dateUtils';
 import {
   DatePickerSheet,
+  EmptyState,
+  FilterButton,
+  PillTabs,
   ScreenHeader,
+  SearchBar,
   SelectSheet,
   StateView,
 } from '../../../shared/components';
-import { ChevronDownIcon, CloseIcon, SearchIcon } from '../../../shared/icons/ActionIcons';
+import { ChevronDownIcon, FilterIcon } from '../../../shared/icons/ActionIcons';
 import { CalendarIcon } from '../../../shared/icons/MenuIcons';
-import { STATUS_FILTERS } from '../model/attendance.types';
-import { AttendanceTab, useAttendanceViewModel } from '../viewmodel/useAttendanceViewModel';
+import { useAttendanceViewModel } from '../viewmodel/useAttendanceViewModel';
 import ManualRow from './components/ManualRow';
 import MarkSheet from './components/MarkSheet';
 import ReportCard from './components/ReportCard';
-
-const SearchBox = ({
-  value,
-  onChange,
-  placeholder,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder: string;
-}) => (
-  <View style={styles.search}>
-    <SearchIcon color={colors.textMuted} size={18} />
-    <TextInput
-      value={value}
-      onChangeText={onChange}
-      placeholder={placeholder}
-      placeholderTextColor={colors.textMuted}
-      style={styles.searchInput}
-      autoCapitalize="none"
-      autoCorrect={false}
-      returnKeyType="search"
-    />
-    {value ? (
-      <Pressable onPress={() => onChange('')} hitSlop={8} accessibilityLabel="Clear search">
-        <CloseIcon color={colors.textMuted} size={16} strokeWidth={2.2} />
-      </Pressable>
-    ) : null}
-  </View>
-);
-
-const Empty = ({ title, text }: { title: string; text: string }) => (
-  <View style={styles.empty}>
-    <View style={styles.emptyHalo}>
-      <View style={styles.emptyCircle}>
-        <CalendarIcon color={colors.onPrimary} size={28} />
-      </View>
-    </View>
-    <Text style={styles.emptyTitle}>{title}</Text>
-    <Text style={styles.emptyText}>{text}</Text>
-  </View>
-);
-
-const TABS: { key: AttendanceTab; label: string }[] = [
-  { key: 'reports', label: 'Student reports' },
-  { key: 'manual', label: 'Mark manually' },
-];
 
 const AttendanceScreen = () => {
   const vm = useAttendanceViewModel();
@@ -87,19 +34,14 @@ const AttendanceScreen = () => {
     />
   );
 
-  // ---- Hero: today's numbers ----
+  // ---- Hero: numbers from the server ----
   const hero = (
     <View style={styles.hero}>
       <Text style={styles.heroTitle}>Today</Text>
       <Text style={styles.heroSub}>Students report from their login. Review and mark each one.</Text>
       <View style={styles.heroRow}>
-        {[
-          { label: 'Reports', value: vm.stats.reports },
-          { label: 'Waiting', value: vm.stats.pending },
-          { label: 'Present', value: vm.stats.present },
-          { label: 'Absent', value: vm.stats.absent },
-        ].map(s => (
-          <View key={s.label} style={styles.heroStat}>
+        {vm.stats.map(s => (
+          <View key={s.key} style={styles.heroStat}>
             <Text style={styles.heroValue}>{s.value}</Text>
             <Text style={styles.heroLabel}>{s.label}</Text>
           </View>
@@ -108,70 +50,49 @@ const AttendanceScreen = () => {
     </View>
   );
 
-  const segmented = (
-    <View style={styles.segment}>
-      {TABS.map(t => {
-        const active = vm.tab === t.key;
-        return (
-          <Pressable
-            key={t.key}
-            onPress={() => vm.setTab(t.key)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: active }}
-            style={[styles.segmentItem, active && styles.segmentActive]}
-          >
-            <Text style={[styles.segmentText, active && styles.segmentTextActive]}>{t.label}</Text>
-            {t.key === 'reports' && vm.stats.pending > 0 ? (
-              <View style={styles.badge}>
-                <Text style={styles.badgeText}>{vm.stats.pending}</Text>
-              </View>
-            ) : null}
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-
   // ---- Reports tab ----
   const reportsHeader = (
     <View style={styles.headerBlock}>
-      {hero}
-      <SearchBox value={vm.search} onChange={vm.setSearch} placeholder="Search student, ID or college" />
-      <View style={styles.chipRow}>
-        {STATUS_FILTERS.map(f => {
-          const active = vm.status === f.value;
-          return (
-            <Pressable
-              key={f.value}
-              onPress={() => vm.setStatus(f.value)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              style={[styles.chip, active && styles.chipActive]}
-            >
-              <Text style={[styles.chipText, active && styles.chipTextActive]}>{f.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      <Pressable
-        onPress={() => vm.setBatchSheet(true)}
-        accessibilityRole="button"
-        style={({ pressed }) => [
-          styles.pickButton,
-          vm.batch !== 'all' && styles.pickButtonActive,
-          pressed && styles.pressed,
-        ]}
-      >
-        <Text style={[styles.pickText, vm.batch !== 'all' && styles.pickTextActive]}>{vm.batchLabel}</Text>
-        <ChevronDownIcon color={vm.batch !== 'all' ? colors.primary : colors.textSecondary} size={16} />
-      </Pressable>
+      {vm.stats.length > 0 ? hero : null}
+      <SearchBar value={vm.search} onChange={vm.setSearch} placeholder="Search student, ID or college" />
+      {vm.statusOptions.length > 0 ? (
+        <View style={styles.chipRow}>
+          {vm.statusOptions.map(f => {
+            const active = vm.status === f.value;
+            return (
+              <Pressable
+                key={f.value}
+                onPress={() => vm.setStatus(f.value)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                style={[styles.chip, active && styles.chipActive]}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextActive]}>{f.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {vm.reportFilterButtons.length > 0 ? (
+        <View style={styles.filterRow}>
+          {vm.reportFilterButtons.map(f => (
+            <FilterButton
+              key={f.key}
+              label={f.label}
+              active={f.active}
+              Icon={f.key === 'date' ? CalendarIcon : FilterIcon}
+              onPress={() => vm.openFilterSheet('reports', f.key)}
+            />
+          ))}
+        </View>
+      ) : null}
     </View>
   );
 
   // ---- Manual tab ----
   const manualHeader = (
     <View style={styles.headerBlock}>
-      {hero}
+      {vm.stats.length > 0 ? hero : null}
       <View style={styles.actingRow}>
         <View style={styles.actingCol}>
           <Text style={styles.fieldLabel}>Acting as</Text>
@@ -190,7 +111,7 @@ const AttendanceScreen = () => {
           <Text style={styles.fieldLabel}>Date</Text>
           <Pressable
             onPress={() => vm.setDateSheet(true)}
-        accessibilityRole="button"
+            accessibilityRole="button"
             accessibilityLabel="Change date"
             style={({ pressed }) => [styles.pickButton, styles.dateButton, pressed && styles.pressed]}
           >
@@ -205,11 +126,28 @@ const AttendanceScreen = () => {
         Students with no attendance for this day are listed here. Students who sent a report, or are
         already marked, are not shown. A remark is required.
       </Text>
-      <SearchBox value={vm.manualSearch} onChange={vm.setManualSearch} placeholder="Search name, ID or college" />
+      <SearchBar value={vm.manualSearch} onChange={vm.setManualSearch} placeholder="Search name, ID or college" />
+      {vm.manualFilterButtons.length > 0 ? (
+        <View style={styles.filterRow}>
+          {vm.manualFilterButtons.map(f => (
+            <FilterButton
+              key={f.key}
+              label={f.label}
+              active={f.active}
+              Icon={FilterIcon}
+              onPress={() => vm.openFilterSheet('manual', f.key)}
+            />
+          ))}
+        </View>
+      ) : null}
       <View style={styles.selectRow}>
-        <Pressable onPress={vm.toggleAll} hitSlop={8} accessibilityRole="button">
-          <Text style={styles.link}>{vm.allSelected ? 'Unselect all' : `Select all (${vm.students.length})`}</Text>
-        </Pressable>
+        {vm.canBulkMark ? (
+          <Pressable onPress={vm.toggleAll} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.link}>{vm.allSelected ? 'Unselect all' : `Select all (${vm.students.length})`}</Text>
+          </Pressable>
+        ) : (
+          <View />
+        )}
         <Text style={styles.count}>{vm.totalUnmarked} students</Text>
       </View>
     </View>
@@ -219,13 +157,13 @@ const AttendanceScreen = () => {
   const error = vm.tab === 'reports' ? vm.reportsError : vm.manualError;
   const retry = vm.tab === 'reports' ? vm.retryReports : vm.retryManual;
 
-  const bulkBar = vm.tab === 'manual' && vm.selected.length > 0;
+  const bulkBar = vm.canBulkMark && vm.tab === 'manual' && vm.selected.length > 0;
 
   return (
     <View style={[styles.screen, { paddingBottom: bulkBar ? 0 : insets.bottom }]}>
       <StatusBar barStyle="dark-content" />
       <ScreenHeader title="Attendance" onBack={vm.onBack} />
-      <View style={styles.tabBar}>{segmented}</View>
+      {vm.tabs.length > 0 ? <PillTabs tabs={vm.tabs} value={vm.tab} onChange={vm.setTab} /> : null}
 
       {loading || error ? (
         <StateView loading={loading} error={error} onRetry={retry} />
@@ -238,7 +176,7 @@ const AttendanceScreen = () => {
             <ReportCard report={item} busy={vm.busyId === item.id} onMark={vm.markReport} />
           )}
           ListHeaderComponent={reportsHeader}
-          ListEmptyComponent={<Empty title="No reports" text="Nothing matches. Try another filter." />}
+          ListEmptyComponent={<EmptyState Icon={CalendarIcon} text="No reports match. Try another filter." />}
           ItemSeparatorComponent={Separator}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
@@ -253,15 +191,14 @@ const AttendanceScreen = () => {
           renderItem={({ item }) => (
             <ManualRow
               student={item}
+              selectable={vm.canBulkMark}
               selected={vm.selected.includes(item.id)}
               onToggle={vm.toggleSelect}
               onMark={vm.openMarkOne}
             />
           )}
           ListHeaderComponent={manualHeader}
-          ListEmptyComponent={
-            <Empty title="All caught up" text="Every student has attendance for this day." />
-          }
+          ListEmptyComponent={<EmptyState Icon={CalendarIcon} text="All caught up. Every student has attendance for this day." />}
           ItemSeparatorComponent={Separator}
           contentContainerStyle={styles.list}
           keyboardShouldPersistTaps="handled"
@@ -289,12 +226,12 @@ const AttendanceScreen = () => {
       ) : null}
 
       <SelectSheet
-        visible={vm.batchSheet}
-        title="Select batch"
-        options={vm.batchOptions}
-        value={vm.batch}
-        onChange={vm.setBatch}
-        onClose={() => vm.setBatchSheet(false)}
+        visible={vm.filterSheetOpen}
+        title={vm.filterSheetTitle}
+        options={vm.filterSheetOptions}
+        value={vm.filterSheetValue}
+        onChange={vm.onFilterSheetChange}
+        onClose={vm.closeFilterSheet}
       />
       <SelectSheet
         visible={vm.actorSheet}
@@ -319,6 +256,8 @@ const AttendanceScreen = () => {
             ? `${vm.markTarget.count} students · ${formatDate(vm.date)}`
             : `${vm.markTarget?.student.college ?? ''} · ${formatDate(vm.date)}`
         }
+        allowed={vm.markAllowed}
+        reasons={vm.reasons}
         saving={vm.saving}
         onSubmit={vm.submitMark}
         onClose={vm.closeMark}
@@ -334,11 +273,11 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   list: { padding: 16, paddingBottom: 32, flexGrow: 1 },
   separator: { height: 12 },
-  tabBar: { paddingHorizontal: 16, paddingTop: 14 },
   actingRow: { flexDirection: 'row', gap: 10 },
   actingCol: { flex: 1, gap: 6 },
   fieldLabel: { fontSize: 12.5, fontWeight: '700', color: colors.textSecondary },
   headerBlock: { gap: 12, marginBottom: 14 },
+  filterRow: { flexDirection: 'row', gap: 10 },
 
   // ---- Hero ----
   hero: {
@@ -368,60 +307,7 @@ const styles = StyleSheet.create({
   heroValue: { fontSize: 22, fontWeight: '800', color: colors.onPrimary },
   heroLabel: { marginTop: 2, fontSize: 11.5, fontWeight: '700', color: 'rgba(255,255,255,0.85)' },
 
-  // ---- Segmented tabs ----
-  segment: {
-    flexDirection: 'row',
-    backgroundColor: '#E6EDF4',
-    borderRadius: 16,
-    padding: 4,
-  },
-  segmentItem: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    height: 42,
-    borderRadius: 12,
-  },
-  segmentActive: {
-    backgroundColor: colors.surface,
-    ...Platform.select({
-      ios: {
-        shadowColor: '#0F172A',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.1,
-        shadowRadius: 4,
-      },
-      android: { elevation: 2 },
-    }),
-  },
-  segmentText: { fontSize: 14, fontWeight: '700', color: colors.textSecondary },
-  segmentTextActive: { color: colors.primary },
-  badge: {
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
-    paddingHorizontal: 6,
-    backgroundColor: colors.warning,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgeText: { fontSize: 11.5, fontWeight: '800', color: colors.onPrimary },
-
-  // ---- Search / filters ----
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-  },
-  searchInput: { flex: 1, fontSize: 14.5, color: colors.text, paddingVertical: 0 },
+  // ---- Filters ----
   chipRow: { flexDirection: 'row', gap: 8 },
   chip: {
     flex: 1,
@@ -447,9 +333,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingHorizontal: 14,
   },
-  pickButtonActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
   pickText: { flex: 1, fontSize: 14, fontWeight: '700', color: colors.text },
-  pickTextActive: { color: colors.primary },
   dateButton: { borderColor: colors.primary },
   dateText: { flex: 1, fontSize: 14.5, fontWeight: '800', color: colors.text },
   hint: { fontSize: 12.5, lineHeight: 18, color: colors.textSecondary },
@@ -488,28 +372,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   bulkButtonText: { fontSize: 15, fontWeight: '800', color: colors.onPrimary },
-
-  // ---- Empty ----
-  empty: { alignItems: 'center', paddingTop: 24, paddingHorizontal: 24 },
-  emptyHalo: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
-    backgroundColor: colors.primarySoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 16,
-  },
-  emptyCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyTitle: { fontSize: 17, fontWeight: '800', color: colors.text },
-  emptyText: { marginTop: 6, fontSize: 14, color: colors.textSecondary, textAlign: 'center' },
 });
 
 export default AttendanceScreen;

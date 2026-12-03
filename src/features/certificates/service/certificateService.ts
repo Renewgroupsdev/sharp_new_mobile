@@ -1,135 +1,109 @@
-import { ApiError } from '../../../core/api';
-import { todayISO } from '../../../core/utils/dateUtils';
-import { Certificate } from '../model/certificate.types';
+import { Api, ApiEnvelope, cleanParams, ListData, unwrap } from '../../../core/api';
+import { Certificate, CertificateStatus } from '../model/certificate.types';
 
-/**
- * true  = sample data kept in memory (no certificate API yet)
- * false = real API. Replace each mock branch below with an Api call, e.g.
- *           list      -> Api.get(ENDPOINTS.CERTIFICATES)
- *           approve   -> Api.post(`${ENDPOINTS.CERTIFICATES}/${id}/approve`)
- *           reject    -> Api.post(`${ENDPOINTS.CERTIFICATES}/${id}/reject`)
- *           cancel    -> Api.post(`${ENDPOINTS.CERTIFICATES}/${id}/cancel`)
- *           remove    -> Api.delete(`${ENDPOINTS.CERTIFICATES}/${id}`)
- *           download  -> Api.get(`${ENDPOINTS.CERTIFICATES}/${id}/download`)  (PDF link / file)
- *         and map the server's fields to `Certificate`. Screens and view models stay unchanged.
- */
-const USE_MOCK = true;
+// Paths are relative: the API client adds `{role_id}/` in front.
+const CERTIFICATES = 'certificates';
 
-const seed = (
-  id: string,
-  studentName: string,
-  studentCode: string,
-  course: string,
-  score: number | null,
-  attendance: number | null,
-  note: string,
-  status: Certificate['status'],
-  number: string | null,
-  issuedOn: string | null,
-): Certificate => ({
-  id,
-  studentName,
-  studentCode,
-  course,
-  score,
-  attendance,
-  note,
-  status,
-  number,
-  issuedOn,
+interface RawCertificate {
+  id: string;
+  student_name: string;
+  student_code?: string;
+  course?: string;
+  score?: number | null;
+  attendance?: number | null;
+  note?: string | null;
+  status: string;
+  status_label?: string;
+  number?: string | null;
+  issued_on?: string | null;
+  actions?: string[];
+}
+
+const mapCertificate = (r: RawCertificate): Certificate => ({
+  id: String(r.id),
+  studentName: r.student_name,
+  studentCode: r.student_code ?? '',
+  course: r.course ?? '',
+  score: r.score ?? null,
+  attendance: r.attendance ?? null,
+  note: r.note ?? '',
+  status: r.status as CertificateStatus,
+  statusLabel: r.status_label ?? '',
+  number: r.number ?? null,
+  issuedOn: r.issued_on ?? null,
+  actions: r.actions ?? [],
 });
 
-let certificates: Certificate[] = [
-  seed('c1', 'Priya R', 'SH2026/FCM/0412', 'Communication Skills', 100, 25, 'below min attendance', 'pending', null, null),
-  seed('c2', 'Arun Kumar', 'SH2026/TCM/0405', 'Communication Skills', 82, 94, '', 'pending', null, null),
-  seed('c3', 'Keerthana V', 'SH2026/FCM/0422', 'Leadership Basics', null, 5, 'override', 'issued', 'SHARP-2026-00018', '2026-11-27'),
-  seed('c4', 'Mohammed Rafi', 'SH2026/AMC/0431', 'Leadership Basics', 76, 88, '', 'issued', 'SHARP-2026-00019', '2026-11-29'),
-  seed('c5', 'Divya Bharathi', 'SH2026/LDC/0418', 'Digital Literacy', 41, 90, 'below min score', 'rejected', null, null),
-  seed('c6', 'Karthik S', 'SH2026/MKU/0440', 'Digital Literacy', 68, 80, '', 'cancelled', null, null),
-];
-let nextNumber = 20;
+export interface CertificateQuery {
+  search?: string;
+  status?: string;
+  course?: string;
+}
 
-const delay = <T>(value: () => T, signal?: AbortSignal, ms = 400) =>
-  new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => {
-      try {
-        resolve(value());
-      } catch (e) {
-        reject(e);
-      }
-    }, ms);
-    signal?.addEventListener('abort', () => {
-      clearTimeout(timer);
-      reject(new ApiError('cancelled', 'Request cancelled.'));
-    });
-  });
+/** List body from the server: items plus stats, filters, tabs and capabilities */
+export type CertificateList = ListData<Certificate> & { total: number };
 
-const notReady = () => new ApiError('unknown', 'Certificate API is not configured yet.');
+export interface MutationResult {
+  message: string;
+}
 
-const change = (id: string, patch: (c: Certificate) => Certificate) => {
-  const found = certificates.find(c => c.id === id);
-  if (!found) {
-    throw new ApiError('client', 'Certificate not found.', 404);
-  }
-  const updated = patch(found);
-  certificates = certificates.map(c => (c.id === id ? updated : c));
-  return updated;
-};
+export interface DownloadResult {
+  message: string;
+  url: string;
+  fileName: string;
+}
 
 export const CertificateService = {
   /** signal first, so it works directly with useApi() */
-  list(signal?: AbortSignal): Promise<Certificate[]> {
-    return USE_MOCK ? delay(() => [...certificates], signal, 600) : Promise.reject(notReady());
+  async list(signal: AbortSignal, query: CertificateQuery = {}): Promise<CertificateList> {
+    const res = await Api.get<ApiEnvelope<ListData<RawCertificate>>>(CERTIFICATES, {
+      params: cleanParams({
+        search: query.search,
+        status: query.status,
+        course: query.course,
+        per_page: 100,
+      }),
+      signal,
+    });
+    const data = unwrap(res);
+    const items = (data.items ?? []).map(mapCertificate);
+    return { ...data, items, total: res.meta?.pagination?.total ?? items.length };
   },
 
-  /** Approve: assigns the certificate number and issue date */
-  approve(id: string): Promise<Certificate> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() =>
-      change(id, c => ({
-        ...c,
-        status: 'issued',
-        number: `SHARP-2026-${String(nextNumber++).padStart(5, '0')}`,
-        issuedOn: todayISO(),
-      })),
-    );
+  /** Approve: the server assigns the certificate number and issue date */
+  async approve(id: string): Promise<MutationResult> {
+    const res = await Api.post<ApiEnvelope<{ item: RawCertificate }>>(`${CERTIFICATES}/${id}/approve`);
+    unwrap(res);
+    return { message: res.message };
   },
 
-  reject(id: string): Promise<Certificate> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => change(id, c => ({ ...c, status: 'rejected' })));
+  async reject(id: string, reason = ''): Promise<MutationResult> {
+    const res = await Api.post<ApiEnvelope<{ item: RawCertificate }>>(`${CERTIFICATES}/${id}/reject`, {
+      reason,
+    });
+    unwrap(res);
+    return { message: res.message };
   },
 
   /** Cancel an issued certificate */
-  cancel(id: string): Promise<Certificate> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => change(id, c => ({ ...c, status: 'cancelled' })));
+  async cancel(id: string, reason = ''): Promise<MutationResult> {
+    const res = await Api.post<ApiEnvelope<{ item: RawCertificate }>>(`${CERTIFICATES}/${id}/cancel`, {
+      reason,
+    });
+    unwrap(res);
+    return { message: res.message };
   },
 
-  remove(id: string): Promise<void> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => {
-      change(id, c => c);
-      certificates = certificates.filter(c => c.id !== id);
-    }, undefined, 300);
+  async remove(id: string): Promise<MutationResult> {
+    const res = await Api.delete<ApiEnvelope<{ id: string; deleted: boolean }>>(`${CERTIFICATES}/${id}`);
+    unwrap(res);
+    return { message: res.message };
   },
 
-  /** Mock: pretends to prepare the PDF. Real API: return the file URL, then open / save it. */
-  download(id: string): Promise<{ fileName: string }> {
-    if (!USE_MOCK) {
-      return Promise.reject(notReady());
-    }
-    return delay(() => {
-      const c = change(id, x => x);
-      return { fileName: `${c.number ?? c.id}.pdf` };
-    }, undefined, 700);
+  /** PDF link of an issued certificate */
+  async download(id: string): Promise<DownloadResult> {
+    const res = await Api.get<ApiEnvelope<{ url: string; file_name: string }>>(`${CERTIFICATES}/${id}/download`);
+    const data = unwrap(res);
+    return { message: res.message, url: data.url, fileName: data.file_name };
   },
 };

@@ -1,3 +1,5 @@
+import { BaseSettings, SettingsSchema } from './common.types';
+
 export type AssignmentStatus = 'draft' | 'published' | 'closed';
 
 export interface AssignmentFile {
@@ -36,15 +38,17 @@ export interface Assignment {
   attachment: AssignmentFile | null;
   status: AssignmentStatus;
   /** Students who have this assignment (the count shown on the card) */
-  students: AssignmentStudent[];
+  studentsCount: number;
+  /** What this user may do on this row: "view", "delete", "download" */
+  actions: string[];
 }
 
-export const STATUS_OPTIONS: { value: AssignmentStatus | 'all'; label: string }[] = [
-  { value: 'all', label: 'All status' },
-  { value: 'draft', label: 'Draft' },
-  { value: 'published', label: 'Published' },
-  { value: 'closed', label: 'Closed' },
-];
+/** GET assignments/{id}: the row plus its students */
+export interface AssignmentDetail {
+  item: Assignment;
+  students: AssignmentStudent[];
+  actions: string[];
+}
 
 export const initialsOf = (title: string) =>
   title
@@ -59,51 +63,13 @@ export const fileSize = (kb: number) => (kb >= 1024 ? `${(kb / 1024).toFixed(1)}
 
 /* ---------------- Settings ---------------- */
 
-export type AnswerSheetMode = 'correct' | 'wrong' | 'hidden';
+/** Answer-sheet rule: the allowed values come from the server schema */
+export type AnswerSheetMode = string;
 
-export interface AssignmentSettings {
-  /** Minutes allowed for each question */
-  timePerQuestion: number;
-  questionReview: boolean;
-  multipleAttempts: boolean;
-  showExplanation: boolean;
-  seeScoreReport: boolean;
-  randomQuestions: boolean;
-  sameQuestionsPage: boolean;
-  seeAnswerSheets: boolean;
-  showTotalCorrect: boolean;
-  answerSheet: AnswerSheetMode;
+export type AssignmentSettings = BaseSettings;
+
+/** GET assignments/{id}/settings: the values and the schema that says what to show */
+export interface AssignmentSettingsData {
+  values: AssignmentSettings;
+  schema: SettingsSchema;
 }
-
-type BooleanSetting = Exclude<keyof AssignmentSettings, 'timePerQuestion' | 'answerSheet'>;
-
-/** The option switches, in display order. Add a row here to add a setting (and to the type). */
-export const SETTING_OPTIONS: { key: BooleanSetting; label: string }[] = [
-  { key: 'questionReview', label: 'Question review' },
-  { key: 'randomQuestions', label: 'Random questions' },
-  { key: 'multipleAttempts', label: 'Multiple attempts' },
-  { key: 'sameQuestionsPage', label: 'Show all questions on the same page' },
-  { key: 'showExplanation', label: 'Show question & explanation' },
-  { key: 'seeAnswerSheets', label: 'See answer sheets' },
-  { key: 'seeScoreReport', label: 'See score report' },
-  { key: 'showTotalCorrect', label: 'Show total correct answers' },
-];
-
-export const ANSWER_SHEET_OPTIONS: { value: AnswerSheetMode; label: string }[] = [
-  { value: 'correct', label: 'Show correct answers' },
-  { value: 'wrong', label: 'Show only wrong answers' },
-  { value: 'hidden', label: "Don't reveal answers" },
-];
-
-export const DEFAULT_SETTINGS: AssignmentSettings = {
-  timePerQuestion: 1,
-  questionReview: true,
-  multipleAttempts: true,
-  showExplanation: true,
-  seeScoreReport: true,
-  randomQuestions: false,
-  sameQuestionsPage: false,
-  seeAnswerSheets: true,
-  showTotalCorrect: true,
-  answerSheet: 'correct',
-};

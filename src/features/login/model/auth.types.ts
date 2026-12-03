@@ -22,8 +22,40 @@ export interface AuthRole {
   role?: string;
 }
 
+/** One side-menu entry sent by the server (see features/dashboard/model/roleMenus.ts) */
+export interface AuthMenuItem {
+  key: string;
+  title: string;
+  description?: string;
+  icon?: string;
+  badge?: number | null;
+  children?: AuthMenuItem[];
+}
+
+/** Bottom navigation sent by the server (same shape as navigation/dynamic/navConfig.types.ts) */
+export interface AuthNav {
+  dashboard?: string;
+  initialTab?: string;
+  tabs?: {
+    key: string;
+    screen: string;
+    label: string;
+    icon: string;
+    title?: string;
+    headerShown?: boolean;
+  }[];
+}
+
 export interface AuthUser {
   id?: number | string;
+  /** Sent on every API call as the X-Role-Id header */
+  role_id?: number | string;
+  /** What this role may do, e.g. "courses.view" */
+  permissions?: string[];
+  /** Side menu for this role */
+  menu?: AuthMenuItem[];
+  /** Bottom tabs for this role */
+  nav?: AuthNav;
   emp_code?: string;
   name?: string;
   /** e.g. "Admin" */
@@ -39,8 +71,13 @@ export interface LoginResponseData {
   access_token?: string;
   refresh_token?: string;
   role?: string;
+  role_id?: number | string;
   roles?: (AuthRole | string)[];
   user?: AuthUser;
+  permissions?: string[];
+  menu?: AuthMenuItem[];
+  nav?: AuthNav;
+  expires_in?: number;
   [key: string]: unknown;
 }
 
@@ -52,8 +89,12 @@ export interface LoginResponse {
   access_token?: string;
   refresh_token?: string;
   role?: string;
+  role_id?: number | string;
   roles?: (AuthRole | string)[];
   user?: AuthUser;
+  permissions?: string[];
+  menu?: AuthMenuItem[];
+  nav?: AuthNav;
   data?: LoginResponseData;
 }
 

@@ -1,4 +1,4 @@
-import React, { ComponentType, useCallback } from 'react';
+import React, { useCallback } from 'react';
 import {
   FlatList,
   Platform,
@@ -7,52 +7,19 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '../../../core/theme/colors';
-import { ScreenHeader, SelectSheet, StateView } from '../../../shared/components';
-import {
-  ChevronDownIcon,
-  CloseIcon,
-  FilterIcon,
-  GalleryIcon,
-  PlusIcon,
-  SearchIcon,
-} from '../../../shared/icons/ActionIcons';
-import { IconProps } from '../../../shared/icons/HeaderIcons';
+import { FilterButton, ScreenHeader, SearchBar, SelectSheet, StateView } from '../../../shared/components';
+import { FilterIcon, GalleryIcon, PlusIcon } from '../../../shared/icons/ActionIcons';
 import { CalendarIcon } from '../../../shared/icons/MenuIcons';
 import { GalleryEvent } from '../model/gallery.types';
 import { useGalleryViewModel } from '../viewmodel/useGalleryViewModel';
 import EventSection from './components/EventSection';
 import GalleryOverlays from './components/GalleryOverlays';
-
-const FilterButton = ({
-  Icon,
-  label,
-  active,
-  onPress,
-}: {
-  Icon: ComponentType<IconProps>;
-  label: string;
-  active: boolean;
-  onPress: () => void;
-}) => (
-  <Pressable
-    onPress={onPress}
-    accessibilityRole="button"
-    style={({ pressed }) => [styles.filter, active && styles.filterActive, pressed && styles.pressed]}
-  >
-    <Icon color={active ? colors.primary : colors.textSecondary} size={16} strokeWidth={2} />
-    <Text style={[styles.filterText, active && styles.filterTextActive]} numberOfLines={1}>
-      {label}
-    </Text>
-    <ChevronDownIcon color={active ? colors.primary : colors.textSecondary} size={16} />
-  </Pressable>
-);
 
 const GalleryScreen = () => {
   const vm = useGalleryViewModel();
@@ -133,38 +100,29 @@ const GalleryScreen = () => {
         <>
           {/* Filters (fixed above the list) */}
           <View style={styles.filters}>
-            <View style={styles.search}>
-              <SearchIcon color={colors.textMuted} size={18} />
-              <TextInput
-                value={vm.search}
-                onChangeText={vm.setSearch}
-                placeholder="Search title, event or description"
-                placeholderTextColor={colors.textMuted}
-                style={styles.searchInput}
-                autoCapitalize="none"
-                autoCorrect={false}
-                returnKeyType="search"
-              />
-              {vm.search ? (
-                <Pressable onPress={() => vm.setSearch('')} hitSlop={8} accessibilityLabel="Clear search">
-                  <CloseIcon color={colors.textMuted} size={16} strokeWidth={2.2} />
-                </Pressable>
-              ) : null}
-            </View>
+            <SearchBar
+              value={vm.search}
+              onChange={vm.setSearch}
+              placeholder="Search title, event or description"
+            />
 
             <View style={styles.filterRow}>
-              <FilterButton
-                Icon={FilterIcon}
-                label={vm.typeLabel}
-                active={vm.type !== 'all'}
-                onPress={() => vm.openSheet('type')}
-              />
-              <FilterButton
-                Icon={CalendarIcon}
-                label={vm.eventLabel}
-                active={vm.eventId !== 'all'}
-                onPress={() => vm.openSheet('event')}
-              />
+              {vm.typeOptions.length > 0 ? (
+                <FilterButton
+                  Icon={FilterIcon}
+                  label={vm.typeLabel}
+                  active={vm.type !== 'all'}
+                  onPress={() => vm.openSheet('type')}
+                />
+              ) : null}
+              {vm.eventOptions.length > 0 ? (
+                <FilterButton
+                  Icon={CalendarIcon}
+                  label={vm.eventLabel}
+                  active={vm.eventId !== 'all'}
+                  onPress={() => vm.openSheet('event')}
+                />
+              ) : null}
             </View>
           </View>
 
@@ -236,34 +194,7 @@ const styles = StyleSheet.create({
 
   // ---- Filters ----
   filters: { paddingTop: 14, paddingHorizontal: 16, gap: 10 },
-  search: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    height: 48,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 14,
-  },
-  searchInput: { flex: 1, fontSize: 14.5, color: colors.text, paddingVertical: 0 },
   filterRow: { flexDirection: 'row', gap: 10 },
-  filter: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    height: 42,
-    borderRadius: 12,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: 12,
-  },
-  filterActive: { backgroundColor: colors.primarySoft, borderColor: colors.primary },
-  filterText: { flex: 1, fontSize: 13.5, fontWeight: '700', color: colors.text },
-  filterTextActive: { color: colors.primary },
 
   // ---- List ----
   list: { padding: 16, paddingBottom: 32, flexGrow: 1 },

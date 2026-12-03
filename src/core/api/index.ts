@@ -6,3 +6,4 @@ export type { ApiErrorType } from './apiError';
 export { TokenStorage } from './tokenStorage';
 export { DEV_SKIP_TOKEN, isDevSession } from './devSession';
 export { API_CONFIG, ENDPOINTS } from './config';
+export * from './envelope';

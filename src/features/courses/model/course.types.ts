@@ -42,8 +42,6 @@ export interface Course {
   status: CourseStatus;
   /** Number of enrolled students */
   students: number;
-  /** The enrolled students (for the student list) */
-  enrolled: EnrolledStudent[];
   about: string;
   learn: string[];
   requirements: string[];
@@ -52,6 +50,8 @@ export interface Course {
   thumbnail?: string;
   /** "YYYY-MM-DD" when the course was deleted, null = not deleted */
   deletedOn: string | null;
+  /** What this user may do on this row: "view", "approve", "delete", "restore" */
+  actions: string[];
 }
 
 export interface CourseCategory {
@@ -60,14 +60,8 @@ export interface CourseCategory {
   description: string;
   courses: number;
   active: boolean;
+  actions: string[];
 }
-
-export const STATUS_OPTIONS: { value: CourseStatus | 'all'; label: string }[] = [
-  { value: 'all', label: 'All status' },
-  { value: 'draft', label: 'Draft' },
-  { value: 'published', label: 'Published' },
-  { value: 'archived', label: 'Archived' },
-];
 
 export const lessonCount = (c: Course) => c.chapters.reduce((n, ch) => n + ch.lessons.length, 0);
 

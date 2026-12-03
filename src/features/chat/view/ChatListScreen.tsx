@@ -13,7 +13,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors } from '../../../core/theme/colors';
-import { BottomSheet, ScreenHeader, StateView } from '../../../shared/components';
+import {
+  BottomSheet,
+  ScreenHeader,
+  StateView,
+} from '../../../shared/components';
 import {
   CloseIcon,
   MegaphoneIcon,
@@ -22,11 +26,21 @@ import {
   SearchIcon,
   UserPlusIcon,
 } from '../../../shared/icons/ActionIcons';
-import { ChevronRightIcon, CommunityIcon, UsersIcon } from '../../../shared/icons/MenuIcons';
-import { CHAT_TABS, useChatListViewModel } from '../viewmodel/useChatListViewModel';
+import {
+  ChevronRightIcon,
+  CommunityIcon,
+  UsersIcon,
+} from '../../../shared/icons/MenuIcons';
+import {
+  CHAT_TABS,
+  useChatListViewModel,
+} from '../viewmodel/useChatListViewModel';
 import ConversationRow from './components/ConversationRow';
 import PeopleModal from './components/PeopleModal';
 import { Option } from './components/RoomSheets';
+
+/** Personal (one-to-one) chat is hidden for now */
+const SHOW_PERSONAL_CHAT = false;
 
 const ChatListScreen = () => {
   const vm = useChatListViewModel();
@@ -34,18 +48,19 @@ const ChatListScreen = () => {
   const insets = useSafeAreaInsets();
   const { canManage } = vm.access;
 
-  const newButton = (
-    <Pressable
-      // Managers choose what to create; everyone else can only start a personal chat
-      onPress={canManage ? vm.openMenu : () => vm.startNew('personal')}
-      hitSlop={6}
-      accessibilityRole="button"
-      accessibilityLabel="New chat"
-      style={({ pressed }) => [styles.newButton, pressed && styles.pressed]}
-    >
-      <PlusIcon color={colors.onPrimary} size={22} strokeWidth={2.4} />
-    </Pressable>
-  );
+  const newButton =
+    canManage || SHOW_PERSONAL_CHAT ? (
+      <Pressable
+        // Managers choose what to create; everyone else can only start a personal chat (when shown)
+        onPress={canManage ? vm.openMenu : () => vm.startNew('personal')}
+        hitSlop={6}
+        accessibilityRole="button"
+        accessibilityLabel="New chat"
+        style={({ pressed }) => [styles.newButton, pressed && styles.pressed]}
+      >
+        <PlusIcon color={colors.onPrimary} size={22} strokeWidth={2.4} />
+      </Pressable>
+    ) : undefined;
 
   const empty = (
     <View style={styles.empty}>
@@ -54,7 +69,9 @@ const ChatListScreen = () => {
           <CommunityIcon color={colors.onPrimary} size={30} />
         </View>
       </View>
-      <Text style={styles.emptyTitle}>{vm.search ? 'No chats found' : 'No chats yet'}</Text>
+      <Text style={styles.emptyTitle}>
+        {vm.search ? 'No chats found' : 'No chats yet'}
+      </Text>
       <Text style={styles.emptyText}>
         {vm.search ? 'Try a different name.' : 'Tap + to start a chat.'}
       </Text>
@@ -67,7 +84,11 @@ const ChatListScreen = () => {
       <ScreenHeader title="Chat" onBack={vm.onBack} right={newButton} />
 
       {vm.isInitialLoading || vm.errorMessage ? (
-        <StateView loading={vm.isInitialLoading} error={vm.errorMessage} onRetry={vm.onRetry} />
+        <StateView
+          loading={vm.isInitialLoading}
+          error={vm.errorMessage}
+          onRetry={vm.onRetry}
+        />
       ) : (
         <>
           {/* Tabs */}
@@ -80,9 +101,16 @@ const ChatListScreen = () => {
                   onPress={() => vm.setTab(t.key)}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: active }}
-                  style={[styles.tab, t.key === 'announcement' && styles.tabWide, active && styles.tabActive]}
+                  style={[
+                    styles.tab,
+                    t.key === 'announcement' && styles.tabWide,
+                    active && styles.tabActive,
+                  ]}
                 >
-                  <Text style={[styles.tabText, active && styles.tabTextActive]} numberOfLines={1}>
+                  <Text
+                    style={[styles.tabText, active && styles.tabTextActive]}
+                    numberOfLines={1}
+                  >
                     {t.label}
                   </Text>
                 </Pressable>
@@ -103,8 +131,16 @@ const ChatListScreen = () => {
               autoCorrect={false}
             />
             {vm.search ? (
-              <Pressable onPress={() => vm.setSearch('')} hitSlop={8} accessibilityLabel="Clear search">
-                <CloseIcon color={colors.textMuted} size={16} strokeWidth={2.2} />
+              <Pressable
+                onPress={() => vm.setSearch('')}
+                hitSlop={8}
+                accessibilityLabel="Clear search"
+              >
+                <CloseIcon
+                  color={colors.textMuted}
+                  size={16}
+                  strokeWidth={2.2}
+                />
               </Pressable>
             ) : null}
           </View>
@@ -115,7 +151,10 @@ const ChatListScreen = () => {
               onPress={vm.openPinned}
               accessibilityRole="button"
               accessibilityLabel={`Pinned messages, ${vm.pinnedTotal}`}
-              style={({ pressed }) => [styles.pinnedRow, pressed && styles.pressed]}
+              style={({ pressed }) => [
+                styles.pinnedRow,
+                pressed && styles.pressed,
+              ]}
             >
               <View style={styles.pinnedIcon}>
                 <PinIcon color={colors.primary} size={18} strokeWidth={2.2} />
@@ -131,7 +170,9 @@ const ChatListScreen = () => {
           <FlatList
             data={vm.rows}
             keyExtractor={r => r.id}
-            renderItem={({ item }) => <ConversationRow row={item} onPress={vm.openRoom} />}
+            renderItem={({ item }) => (
+              <ConversationRow row={item} onPress={vm.openRoom} />
+            )}
             ItemSeparatorComponent={Separator}
             ListEmptyComponent={empty}
             contentContainerStyle={styles.list}
@@ -149,15 +190,27 @@ const ChatListScreen = () => {
       )}
 
       {/* New chat menu (admins) */}
-      <BottomSheet visible={vm.menuOpen} title="New chat" onClose={vm.closeMenu}>
+      <BottomSheet
+        visible={vm.menuOpen}
+        title="New chat"
+        onClose={vm.closeMenu}
+      >
         <View style={styles.menu}>
+          {/* Personal chat is hidden for now: set SHOW_PERSONAL_CHAT to true to show it again */}
+          {SHOW_PERSONAL_CHAT ? (
+            <Option
+              Icon={UserPlusIcon}
+              label="Personal chat"
+              hint="Message one person"
+              onPress={() => vm.startNew('personal')}
+            />
+          ) : null}
           <Option
-            Icon={UserPlusIcon}
-            label="Personal chat"
-            hint="Message one person"
-            onPress={() => vm.startNew('personal')}
+            Icon={UsersIcon}
+            label="Group"
+            hint="Everyone in it can chat"
+            onPress={() => vm.startNew('group')}
           />
-          <Option Icon={UsersIcon} label="Group" hint="Everyone in it can chat" onPress={() => vm.startNew('group')} />
           <Option
             Icon={MegaphoneIcon}
             label="Announcement channel"
@@ -168,7 +221,12 @@ const ChatListScreen = () => {
       </BottomSheet>
 
       {vm.newMode ? (
-        <PeopleModal mode={vm.newMode} people={vm.people} onClose={vm.closeNew} onSubmit={vm.onNewSubmit} />
+        <PeopleModal
+          mode={vm.newMode}
+          people={vm.people}
+          onClose={vm.closeNew}
+          onSubmit={vm.onNewSubmit}
+        />
       ) : null}
     </View>
   );
@@ -207,7 +265,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  tab: { flex: 1, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 2 },
+  tab: {
+    flex: 1,
+    height: 38,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 2,
+  },
   tabWide: { flex: 1.7 },
   tabActive: { backgroundColor: colors.primary },
   tabText: { fontSize: 12.5, fontWeight: '700', color: colors.textSecondary },
@@ -226,7 +291,12 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     paddingHorizontal: 14,
   },
-  searchInput: { flex: 1, fontSize: 14.5, color: colors.text, paddingVertical: 0 },
+  searchInput: {
+    flex: 1,
+    fontSize: 14.5,
+    color: colors.text,
+    paddingVertical: 0,
+  },
 
   pinnedRow: {
     flexDirection: 'row',
@@ -241,13 +311,37 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  pinnedIcon: { width: 32, height: 32, borderRadius: 10, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
-  pinnedText: { flex: 1, fontSize: 14.5, fontWeight: '700', color: colors.text },
-  pinnedCount: { minWidth: 24, height: 22, borderRadius: 11, paddingHorizontal: 7, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  pinnedIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  pinnedText: {
+    flex: 1,
+    fontSize: 14.5,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  pinnedCount: {
+    minWidth: 24,
+    height: 22,
+    borderRadius: 11,
+    paddingHorizontal: 7,
+    backgroundColor: colors.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   pinnedCountText: { fontSize: 12, fontWeight: '800', color: colors.primary },
 
   list: { paddingBottom: 90, flexGrow: 1 },
-  separator: { height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginLeft: 80 },
+  separator: {
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: colors.border,
+    marginLeft: 80,
+  },
   menu: { paddingHorizontal: 12, paddingBottom: 8, gap: 4 },
 
   empty: { alignItems: 'center', paddingTop: 60, paddingHorizontal: 24 },
@@ -269,7 +363,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyTitle: { fontSize: 18, fontWeight: '800', color: colors.text },
-  emptyText: { marginTop: 6, fontSize: 14, color: colors.textSecondary, textAlign: 'center' },
+  emptyText: {
+    marginTop: 6,
+    fontSize: 14,
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
 });
 
 export default ChatListScreen;
