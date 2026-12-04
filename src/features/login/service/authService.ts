@@ -2,11 +2,49 @@ import { Api, ENDPOINTS, TokenStorage, unwrap } from '../../../core/api';
 import type { ApiEnvelope } from '../../../core/api';
 import { SessionStorage } from '../../../core/storage/sessionStorage';
 import { NavConfigService } from '../../../navigation/dynamic/navConfigStore';
-import { AuthUser, LoginRequest, LoginResponse, LoginResponseData, LoginSession } from '../model/auth.types';
+import {
+  AuthMenuItem,
+  AuthNav,
+  AuthNavTab,
+  AuthUser,
+  LoginRequest,
+  LoginResponse,
+  LoginResponseData,
+  LoginSession,
+} from '../model/auth.types';
 import { setSessionUser } from '../model/sessionUser';
 
 const isFalse = (value: unknown) =>
   value === false || value === 0 || value === 'false' || value === '0';
+
+/** Menu entries may use `label` instead of `title` */
+const normalizeMenu = (menu?: AuthMenuItem[]): AuthMenuItem[] | undefined =>
+  Array.isArray(menu)
+    ? menu.map(i => ({
+        ...i,
+        title: i.title ?? i.label ?? i.key,
+        children: i.children ? normalizeMenu(i.children) : undefined,
+      }))
+    : undefined;
+
+/** Server tab icon -> icon name in navigation/dynamic/iconRegistry.tsx */
+const TAB_ICONS: Record<string, string> = { profile: 'user' };
+
+/** `nav` may be a plain list of { key, label, icon }: turn it into { tabs } (screen = key) */
+const normalizeNav = (nav?: AuthNav | AuthNavTab[]): AuthNav | undefined => {
+  if (!Array.isArray(nav)) {
+    return nav;
+  }
+  return {
+    tabs: nav.map(t => ({
+      key: t.key,
+      screen: t.key,
+      label: t.label,
+      icon: TAB_ICONS[t.icon ?? t.key] ?? t.icon ?? t.key,
+      headerShown: false,
+    })),
+  };
+};
 
 export const AuthService = {
   /** signal first, so it works directly with useApi() */
@@ -29,9 +67,18 @@ export const AuthService = {
     }
 
     const data = response.data;
-    const user = response.user ?? data?.user;
+    // `data.user` is the full user (role_id, role_name...); the top-level `user` is a short copy
+    const user = data?.user ?? response.user;
     const role = response.role ?? data?.role;
     const roles = response.roles ?? data?.roles;
+
+    // `permissions` is a list (old API) or { modules, actions, tabs } (new API)
+    const rawPermissions = response.permissions ?? data?.permissions;
+    const permissionList =
+      user?.permissions ?? (Array.isArray(rawPermissions) ? rawPermissions : undefined);
+    const access =
+      user?.access ??
+      (rawPermissions && !Array.isArray(rawPermissions) ? rawPermissions : undefined);
 
     // Keep the role on the user object, so a restored session resolves the same role
     const fullUser: AuthUser | undefined =
@@ -41,9 +88,10 @@ export const AuthService = {
             role: user?.role ?? role,
             role_id: user?.role_id ?? response.role_id ?? data?.role_id,
             roles: user?.roles ?? roles,
-            permissions: user?.permissions ?? response.permissions ?? data?.permissions,
-            menu: user?.menu ?? response.menu ?? data?.menu,
-            nav: user?.nav ?? response.nav ?? data?.nav,
+            permissions: permissionList,
+            access,
+            menu: normalizeMenu(user?.menu ?? response.menu ?? data?.menu),
+            nav: normalizeNav(user?.nav ?? response.nav ?? data?.nav),
           }
         : undefined;
 

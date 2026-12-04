@@ -42,8 +42,12 @@ const AttendanceScreen = () => {
       <View style={styles.heroRow}>
         {vm.stats.map(s => (
           <View key={s.key} style={styles.heroStat}>
-            <Text style={styles.heroValue}>{s.value}</Text>
-            <Text style={styles.heroLabel}>{s.label}</Text>
+            <Text style={styles.heroValue} numberOfLines={1} adjustsFontSizeToFit>
+              {s.value}
+            </Text>
+            <Text style={styles.heroLabel} numberOfLines={2}>
+              {s.label}
+            </Text>
           </View>
         ))}
       </View>
@@ -296,16 +300,26 @@ const styles = StyleSheet.create({
   },
   heroTitle: { fontSize: 22, fontWeight: '800', color: colors.onPrimary },
   heroSub: { marginTop: 4, fontSize: 13, lineHeight: 18, color: 'rgba(255,255,255,0.8)' },
-  heroRow: { flexDirection: 'row', gap: 8, marginTop: 16 },
+  // Wraps to a second row when the server sends many numbers, so tiles never get squeezed
+  heroRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 },
   heroStat: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: '30%',
+    minWidth: 84,
     alignItems: 'center',
     paddingVertical: 10,
+    paddingHorizontal: 6,
     borderRadius: 16,
     backgroundColor: 'rgba(255,255,255,0.16)',
   },
-  heroValue: { fontSize: 22, fontWeight: '800', color: colors.onPrimary },
-  heroLabel: { marginTop: 2, fontSize: 11.5, fontWeight: '700', color: 'rgba(255,255,255,0.85)' },
+  heroValue: { fontSize: 22, fontWeight: '800', color: colors.onPrimary, maxWidth: '100%' },
+  heroLabel: {
+    marginTop: 2,
+    fontSize: 11.5,
+    fontWeight: '700',
+    textAlign: 'center',
+    color: 'rgba(255,255,255,0.85)',
+  },
 
   // ---- Filters ----
   chipRow: { flexDirection: 'row', gap: 8 },

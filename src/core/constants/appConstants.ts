@@ -38,9 +38,5 @@ export const CHAT_PINS = {
  * if the backend does not need them.
  */
 export const LOGIN_DEVICE_INFO = {
-  device_name: 'mobile',
-  device_type: 'android',
-  server: 'test',
-  latitude: 0,
-  longitude: 0,
+  device_name: 'postman',
 } as const;

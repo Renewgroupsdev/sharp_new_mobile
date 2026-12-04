@@ -14,6 +14,19 @@ export const setUnauthorizedHandler = (handler: UnauthorizedHandler | null) => {
   onUnauthorized = handler;
 };
 
+/** Request body for the dev log: password hidden, FormData (uploads) not expanded */
+const logBody = (data: unknown): string => {
+  if (typeof FormData !== 'undefined' && data instanceof FormData) {
+    return '[FormData]';
+  }
+  try {
+    const obj = typeof data === 'string' ? JSON.parse(data) : data;
+    return JSON.stringify(obj, (k, v) => (/password/i.test(k) ? '***' : v));
+  } catch {
+    return String(data);
+  }
+};
+
 /** Single axios instance for the whole app */
 export const apiClient: AxiosInstance = axios.create({
   baseURL: API_CONFIG.BASE_URL,
@@ -46,6 +59,12 @@ apiClient.interceptors.request.use(config => {
   }
   if (__DEV__) {
     console.log(`[api] -> ${config.method?.toUpperCase()} ${config.baseURL}${config.url}`);
+    if (config.params) {
+      console.log('[api] params', JSON.stringify(config.params));
+    }
+    if (config.data !== undefined) {
+      console.log('[api] body', logBody(config.data));
+    }
   }
   return config;
 });

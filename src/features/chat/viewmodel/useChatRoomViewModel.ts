@@ -181,7 +181,13 @@ export const useChatRoomViewModel = (conversationId: string, focusMessageId?: st
 
   const attach = useCallback(async (kind: AttachmentKind) => {
     setAttachSheet(false);
-    const picked = await pickAttachment(kind);
+    let picked: Attachment | null;
+    try {
+      picked = await pickAttachment(kind);
+    } catch (err) {
+      AppAlert.show('Could not add file', err instanceof Error ? err.message : 'Try again.');
+      return;
+    }
     if (!picked) {
       return;
     }

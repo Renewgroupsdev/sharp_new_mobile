@@ -22,7 +22,7 @@ import {
  * false = normal login (validation + POST auth/login).
  * Set back to false before release.
  */
-const SKIP_LOGIN = true;
+const SKIP_LOGIN = false;
 
 /** Role used by the SKIP_LOGIN shortcut: 'superAdmin' or 'admin' */
 const DEV_LOGIN_AS: keyof typeof DEV_USERS = 'superAdmin';
@@ -167,7 +167,7 @@ export const useLoginViewModel = () => {
     try {
       // 1. Call the login API
       const result = await executeLogin({
-        emp_code: empCode.trim(),
+        username: empCode.trim(),
         password,
         ...LOGIN_DEVICE_INFO,
       });

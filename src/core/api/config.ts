@@ -1,6 +1,6 @@
 export const API_CONFIG = {
   BASE_URL: __DEV__
-    ? 'https://crm.renewhairandskincare.com/api/employee/'
+    ? 'http://192.168.0.210:8000/api/mobile/'
     : 'https://crm.renewhairandskincare.com/api/employee/',
   TIMEOUT: 15000,
 } as const;

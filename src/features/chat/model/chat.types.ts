@@ -13,6 +13,8 @@ export interface Attachment {
   sizeBytes: number;
   /** Local file or server URL. Without one a tinted placeholder is drawn. */
   uri?: string;
+  /** Real file type from the picker, e.g. "image/png". Sent with the upload. */
+  mime?: string;
 }
 
 export interface ChatMessage {

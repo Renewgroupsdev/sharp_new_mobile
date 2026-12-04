@@ -1,6 +1,7 @@
-import React, { memo } from 'react';
-import { Image, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import React, { memo, useEffect, useState } from 'react';
+import { ActivityIndicator, Image, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 
+import { mediaSource } from '../../../../core/api';
 import { colors } from '../../../../core/theme/colors';
 import { GalleryIcon, PlayIcon } from '../../../../shared/icons/ActionIcons';
 import { MediaType } from '../../model/gallery.types';
@@ -30,10 +31,36 @@ interface Props {
 /** Picture of a photo / video: the real image, or a tinted placeholder with an icon */
 const MediaThumb = ({ type, uri, seed, badge = true, iconSize = 34, style }: Props) => {
   const isVideo = type === 'video';
+  // Spinner until the picture has loaded (or failed), then it is hidden
+  const [loading, setLoading] = useState(!!uri && !/\.(mp4|mov|m4v|webm|3gp|mkv|avi)(\?.*)?$/i.test(uri));
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    setLoading(!!uri);
+    setFailed(false);
+  }, [uri]);
+
+  // A video file cannot be drawn by <Image>: show the play placeholder instead of a failed load
+  const isVideoFile = /\.(mp4|mov|m4v|webm|3gp|mkv|avi)(\?.*)?$/i.test(uri ?? '');
+  const showImage = !!uri && !failed && !isVideoFile;
   return (
     <View style={[styles.box, { backgroundColor: tintFor(seed) }, style]}>
-      {uri ? (
-        <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+      {showImage ? (
+        <>
+          <Image
+            source={mediaSource(uri)}
+            style={StyleSheet.absoluteFill}
+            resizeMode="cover"
+            onLoadEnd={() => setLoading(false)}
+            onError={e => {
+              if (__DEV__) {
+                console.log('[image] failed to load', uri, e.nativeEvent?.error);
+              }
+              setFailed(true);
+              setLoading(false);
+            }}
+          />
+          {loading ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.primary} /> : null}
+        </>
       ) : isVideo ? (
         <PlayIcon color={colors.primary} size={iconSize + 6} strokeWidth={1.8} />
       ) : (

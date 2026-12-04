@@ -1,4 +1,13 @@
-import { Api, ApiEnvelope, ApiError, cleanParams, ListData, unwrap, unwrapFull } from '../../../core/api';
+import {
+  Api,
+  ApiEnvelope,
+  ApiError,
+  cleanParams,
+  ListData,
+  resolveMediaUrl,
+  unwrap,
+  unwrapFull,
+} from '../../../core/api';
 import { getSessionUser } from '../../login/model/sessionUser';
 import {
   Attachment,
@@ -99,7 +108,7 @@ const KINDS: ConversationKind[] = ['group', 'personal', 'announcement'];
 const SCOPES: GroupScope[] = ['org', 'course', 'custom'];
 
 const toAttachment = (a: RawAttachment | null | undefined): Attachment | undefined =>
-  a ? { name: a.name ?? 'File', sizeBytes: a.size_bytes ?? 0, uri: a.url ?? undefined } : undefined;
+  a ? { name: a.name ?? 'File', sizeBytes: a.size_bytes ?? 0, uri: resolveMediaUrl(a.url) } : undefined;
 
 const toMessage = (r: RawMessage, conversationId?: string): ChatMessage => {
   const sender = personId(r.sender_id);
@@ -168,7 +177,8 @@ const filePart = (a: Attachment, kind: string) => {
   return {
     uri: a.uri,
     name: a.name,
-    type: kind === 'image' ? 'image/jpeg' : kind === 'video' ? 'video/mp4' : 'application/octet-stream',
+    type:
+      a.mime ?? (kind === 'image' ? 'image/jpeg' : kind === 'video' ? 'video/mp4' : 'application/octet-stream'),
   };
 };
 

@@ -5,6 +5,7 @@ import {
   cleanParams,
   FilterDef,
   ListData,
+  resolveMediaUrl,
   unwrap,
 } from '../../../core/api';
 import {
@@ -90,8 +91,8 @@ const mapItem = (d: ItemDto): GalleryItem => ({
   fileName: d.file_name,
   type: d.type,
   sizeBytes: d.size_bytes ?? 0,
-  uri: d.url ?? undefined,
-  thumbUri: d.thumb_url ?? undefined,
+  uri: resolveMediaUrl(d.url),
+  thumbUri: resolveMediaUrl(d.thumb_url),
   actions: d.actions,
 });
 
@@ -103,7 +104,7 @@ const mapEvent = (d: EventDto): GalleryEvent => ({
   description: d.description ?? '',
   items: (d.items ?? []).map(mapItem),
   counts: d.counts,
-  coverUrl: d.cover_url ?? undefined,
+  coverUrl: resolveMediaUrl(d.cover_url),
   actions: d.actions,
 });
 

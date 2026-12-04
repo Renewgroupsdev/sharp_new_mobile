@@ -19,6 +19,7 @@ import {
   InboxIcon,
   InstituteIcon,
   UnlockIcon,
+  UserIcon,
   UsersIcon,
 } from '../../../shared/icons/MenuIcons';
 import { AdminMenuItem } from '../../admin/model/adminMenu';
@@ -42,6 +43,10 @@ export interface ServerMenuItem {
 export const MENU_ICONS: Record<string, ComponentType<IconProps>> = {
   home: HomeIcon,
   users: UsersIcon,
+  profile: UserIcon,
+  assignment: FileTextIcon,
+  assessment: CircleCheckIcon,
+  submission: InboxIcon,
   institute: InstituteIcon,
   batch: LayersIcon,
   layers: LayersIcon,

@@ -1,19 +1,23 @@
 import React, { useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Dimensions,
   FlatList,
   Image,
+  ImageStyle,
   Modal,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
   StatusBar,
+  StyleProp,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { mediaSource } from '../../../../core/api';
 import { colors } from '../../../../core/theme/colors';
 import { formatDate } from '../../../../core/utils/dateUtils';
 import { CloseIcon, EditIcon, PlayIcon, TrashIcon } from '../../../../shared/icons/ActionIcons';
@@ -31,6 +35,22 @@ interface Props {
 }
 
 const WIDTH = Dimensions.get('window').width;
+
+/** Full photo with a spinner until it has loaded */
+const FullImage = ({ uri, style }: { uri: string; style: StyleProp<ImageStyle> }) => {
+  const [loading, setLoading] = useState(true);
+  return (
+    <>
+      <Image
+        source={mediaSource(uri)}
+        style={style}
+        resizeMode="contain"
+        onLoadEnd={() => setLoading(false)}
+      />
+      {loading ? <ActivityIndicator style={StyleSheet.absoluteFill} color={colors.onPrimary} size="large" /> : null}
+    </>
+  );
+};
 
 /**
  * Full-screen preview. Swipe left / right to move through the event's photos and videos.
@@ -88,7 +108,7 @@ const MediaViewer = ({ event, startIndex, onClose, onEdit, onDelete }: Props) =>
           renderItem={({ item }) => (
             <View style={styles.page}>
               {item.type === 'photo' && item.uri ? (
-                <Image source={{ uri: item.uri }} style={styles.image} resizeMode="contain" />
+                <FullImage uri={item.uri} style={styles.image} />
               ) : (
                 <View>
                   <MediaThumb

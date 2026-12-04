@@ -18,6 +18,7 @@ import SectionCard, { ListRow } from '../../admin/view/components/SectionCard';
 import SideMenu from '../../admin/view/components/SideMenu';
 import ChatFab from '../../chat/view/components/ChatFab';
 import { useRoleDashboardViewModel } from '../viewmodel/useRoleDashboardViewModel';
+import BlockCard from './components/BlockCard';
 import { KpiCard, QuickActionTile } from './components/DashboardWidgets';
 
 /**
@@ -123,6 +124,10 @@ const RoleDashboardScreen = () => {
               ))}
             </SectionCard>
           ) : null}
+
+          {data.blocks.map((b, i) => (
+            <BlockCard key={`${b.type}-${b.title}-${i}`} block={b} />
+          ))}
 
           {data.activity.length > 0 ? (
             <SectionCard title="Recent activity">

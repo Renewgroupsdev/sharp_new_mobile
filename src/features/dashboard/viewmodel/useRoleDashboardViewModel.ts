@@ -63,6 +63,13 @@ export const useRoleDashboardViewModel = ({ loadData = true }: { loadData?: bool
     (key: AdminMenuKey) => {
       setMenuOpen(false);
       switch (key) {
+        case 'home':
+          // Already on the dashboard (Home tab): the menu just closes
+          NavigationService.navigate(Routes.MainTabs, { screen: 'home' } as never);
+          break;
+        case 'profile':
+          NavigationService.navigate(Routes.MainTabs, { screen: 'profile' } as never);
+          break;
         case 'users':
           NavigationService.navigate(Routes.UserManagement);
           break;

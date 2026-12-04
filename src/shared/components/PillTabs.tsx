@@ -21,7 +21,12 @@ interface Props<K extends string> {
 /** Sideways-scrolling pill tabs */
 function PillTabs<K extends string>({ tabs, value, onChange }: Props<K>) {
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      style={styles.scroll}
+      contentContainerStyle={styles.row}
+    >
       {tabs.map(({ key, label, count, Icon }) => {
         const active = value === key;
         return (
@@ -45,7 +50,10 @@ function PillTabs<K extends string>({ tabs, value, onChange }: Props<K>) {
 }
 
 const styles = StyleSheet.create({
-  row: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 4, gap: 8 },
+  // A horizontal ScrollView is flexible by default: in a screen column it was squeezed by the
+  // list below and cut the tabs. Fixed to its content height instead.
+  scroll: { flexGrow: 0, flexShrink: 0 },
+  row: { paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, gap: 8, alignItems: 'center' },
   tab: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -17,10 +17,10 @@ import { getSessionUser, subscribeSessionUser } from '../../features/login/model
  *  4. Register its dashboard screen:        features/dashboard/registry/dashboardRegistry.ts
  */
 export const KNOWN_ROLES = {
-  /** "Admin" / "ADMIN" normalize to this */
-  ADMIN: 'admin',
   /** "Super Admin" / "super_admin" / "SUPER-ADMIN" / "SuperAdmin" normalize to this */
   SUPER_ADMIN: 'superadmin',
+  /** "Admin" / "ADMIN" normalize to this */
+  ADMIN: 'admin',
   OB: 'ob',
   MENTOR: 'mentor',
   TRAINER: 'trainer',

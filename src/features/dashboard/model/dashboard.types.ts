@@ -1,6 +1,7 @@
 import { AdminMenuKey } from '../../admin/model/adminMenu';
 
-export type KpiTone = 'blue' | 'green' | 'amber' | 'red' | 'purple';
+/** Names the widgets know; an unknown name from the server falls back to a default */
+export type KpiTone = 'blue' | 'green' | 'amber' | 'red' | 'purple' | 'teal';
 export type KpiIcon =
   | 'users'
   | 'attendance'
@@ -11,14 +12,15 @@ export type KpiIcon =
   | 'clock'
   | 'alert'
   | 'chat'
-  | 'photo';
+  | 'photo'
+  | 'chart';
 
 export interface DashboardKpi {
   key: string;
   label: string;
   value: string;
-  icon: KpiIcon;
-  tone: KpiTone;
+  icon: KpiIcon | string;
+  tone: KpiTone | string;
   /** Small line under the label, e.g. "118 present" */
   hint?: string;
 }
@@ -30,6 +32,13 @@ export interface DashboardRow {
   right?: string;
 }
 
+/** Extra cards the server sends in `blocks`, shown in the order sent */
+export type DashboardBlock =
+  | { type: 'pie'; title: string; slices: { label: string; value: number }[] }
+  | { type: 'progress'; title: string; items: { label: string; value: number }[] }
+  | { type: 'bars'; title: string; unit?: string; items: { label: string; value: number }[] }
+  | { type: 'list'; title: string; items: { text: string; badge?: string }[] };
+
 /** Everything the dashboard shows for one role */
 export interface DashboardData {
   /** The one thing to do now (top card) */
@@ -40,6 +49,7 @@ export interface DashboardData {
   attentionTitle: string;
   attention: DashboardRow[];
   activity: DashboardRow[];
+  blocks: DashboardBlock[];
 }
 
 /** "Good morning" / "Good afternoon" / "Good evening" */

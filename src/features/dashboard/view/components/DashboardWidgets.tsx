@@ -12,9 +12,10 @@ import {
   InfoIcon,
   UsersIcon,
 } from '../../../../shared/icons/MenuIcons';
-import { DashboardKpi, KpiIcon, KpiTone } from '../../model/dashboard.types';
+import { DashboardKpi } from '../../model/dashboard.types';
 
-const ICONS: Record<KpiIcon, ComponentType<IconProps>> = {
+const ICONS: Record<string, ComponentType<IconProps>> = {
+  chart: LayersIcon,
   users: UsersIcon,
   attendance: AttendanceIcon,
   certificate: CertificateIcon,
@@ -27,7 +28,8 @@ const ICONS: Record<KpiIcon, ComponentType<IconProps>> = {
   photo: GalleryIcon,
 };
 
-const TONES: Record<KpiTone, { bg: string; fg: string }> = {
+const TONES: Record<string, { bg: string; fg: string }> = {
+  teal: { bg: '#DDF4F2', fg: '#0E8F89' },
   blue: { bg: colors.primarySoft, fg: colors.primary },
   green: { bg: colors.successSoft, fg: colors.success },
   amber: { bg: colors.warningSoft, fg: colors.warning },
@@ -47,8 +49,9 @@ const shadow = Platform.select({
 
 /** One number: coloured icon tile, big value, label, small hint */
 export const KpiCard = memo(({ kpi }: { kpi: DashboardKpi }) => {
-  const Icon = ICONS[kpi.icon];
-  const tone = TONES[kpi.tone];
+  // Unknown icon / tone names from the server fall back instead of crashing
+  const Icon = ICONS[kpi.icon] ?? LayersIcon;
+  const tone = TONES[kpi.tone] ?? TONES.blue;
   return (
     <View
       style={styles.kpi}
